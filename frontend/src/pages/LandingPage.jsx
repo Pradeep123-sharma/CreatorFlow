@@ -1,8 +1,6 @@
-import { useState } from 'react'
 import { Footer } from '../components/layout/Footer'
 import { Navbar } from '../components/layout/Navbar'
 import { AudienceSection } from '../components/landing/AudienceSection'
-import { AuthPreviewModal } from '../components/landing/AuthPreviewModal'
 import { CapabilitiesSection } from '../components/landing/CapabilitiesSection'
 import { ComparisonSection } from '../components/landing/ComparisonSection'
 import { FaqSection } from '../components/landing/FaqSection'
@@ -15,18 +13,8 @@ import { StoriesSection } from '../components/landing/StoriesSection'
 import { TriggersSection } from '../components/landing/TriggersSection'
 
 export function LandingPage() {
-  const [authModal, setAuthModal] = useState({
-    open: false,
-    mode: 'signup',
-    plan: null,
-  })
-
-  const handleOpenAuth = (mode = 'signup', plan = null) => {
-    setAuthModal({ open: true, mode, plan })
-  }
-
-  const handleCloseAuth = () => {
-    setAuthModal((prev) => ({ ...prev, open: false }))
+  const handleOpenAuth = (mode = 'signup') => {
+    window.location.assign(mode === 'login' ? '/login' : '/register')
   }
 
   return (
@@ -48,8 +36,6 @@ export function LandingPage() {
       </main>
 
       <Footer />
-
-      <AuthPreviewModal modalState={authModal} onClose={handleCloseAuth} />
     </div>
   )
 }

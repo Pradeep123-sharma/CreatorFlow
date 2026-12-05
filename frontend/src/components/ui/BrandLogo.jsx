@@ -1,6 +1,6 @@
 export function BrandLogo({ dark = false }) {
   return (
-    <a href="#" className="inline-flex items-center gap-2.5 group">
+    <a href="/" className="inline-flex items-center gap-2.5 group">
       <span
         className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold tracking-tight transition-transform duration-200 group-hover:scale-105 ${
           dark

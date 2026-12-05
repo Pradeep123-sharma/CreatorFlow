@@ -32,6 +32,7 @@ public class SecurityConfig {
         );
 
         http.formLogin(form -> form
+                .loginProcessingUrl("/api/auth/login")
                 .defaultSuccessUrl(
                         "/api/instagram/status", true)
                 .permitAll()
