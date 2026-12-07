@@ -12,8 +12,14 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import org.springframework.test.context.ActiveProfiles;
+import javax.sql.DataSource;
+import java.sql.SQLException;
+import org.junit.jupiter.api.BeforeEach;
+
 
 @SpringBootTest
+@ActiveProfiles("test")
 @Transactional
 class InstagramAccountServiceTest {
 
@@ -28,6 +34,22 @@ class InstagramAccountServiceTest {
 
     @Autowired
     private EncryptionService encryptionService;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @BeforeEach
+    void verifyTestDatabase() throws SQLException {
+
+        try (var connection = dataSource.getConnection()) {
+
+            assertEquals(
+                    "auto_dm_test",
+                    connection.getCatalog(),
+                    "Tests must run only on auto_dm_test database"
+            );
+        }
+    }
 
     @Test
     void shouldSaveEncryptedTokenAndDisconnect() {
@@ -76,5 +98,35 @@ class InstagramAccountServiceTest {
 
         assertTrue(
                 accountRepository.findByIgUserId(igUserId).isEmpty());
+    }
+
+    @Test
+    void shouldSupportMultipleAccountsPerUserAndDisconnectSingleAccount() {
+        String email = "multi-ig-test@example.com";
+
+        User user = new User();
+        user.setEmail(email);
+        user.setPasswordHash("unused-test-password");
+        userRepository.save(user);
+
+        accountService.saveAccount(email, "ig-acc-1", "creator_one", "token_1", Instant.now().plus(60, ChronoUnit.DAYS));
+        accountService.saveAccount(email, "ig-acc-2", "creator_two", "token_2", Instant.now().plus(60, ChronoUnit.DAYS));
+        accountRepository.flush();
+
+        var accounts = accountService.getAccounts(email);
+        assertEquals(2, accounts.size());
+
+        Long firstAccountId = accounts.stream()
+                .filter(a -> "ig-acc-1".equals(a.getIgUserId()))
+                .findFirst()
+                .orElseThrow()
+                .getId();
+
+        accountService.disconnect(email, firstAccountId);
+        accountRepository.flush();
+
+        var remaining = accountService.getAccounts(email);
+        assertEquals(1, remaining.size());
+        assertEquals("creator_two", remaining.get(0).getUsername());
     }
 }
