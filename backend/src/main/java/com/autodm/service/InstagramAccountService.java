@@ -17,6 +17,7 @@ public class InstagramAccountService {
     private final InstagramAccountRepository accountRepository;
     private final UserRepository userRepository;
     private final EncryptionService encryptionService;
+    private final InstagramOAuthService oauthService;
 
     @Transactional
     public void saveAccount(
@@ -75,4 +76,57 @@ public class InstagramAccountService {
 
         accountRepository.deleteAll(accounts);
     }
+
+    @Transactional
+    public void disconnect(String email, Long accountId) {
+        if (accountId == null) {
+            disconnect(email);
+            return;
+        }
+
+        var user = userRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new IllegalStateException("User not found"));
+
+        var account = accountRepository.findById(accountId)
+                .filter(existing -> existing.getUser().getId().equals(user.getId()))
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Instagram account not found"));
+
+        accountRepository.delete(account);
+    }
+
+
+    public boolean verifyAccount(String email, String igUserId) {
+
+        var accounts = getAccounts(email);
+
+        var account = accounts.stream()
+                .filter(a -> igUserId.equals(a.getIgUserId()))
+                .findFirst()
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Instagram account not found"
+                        ));
+
+        if (account.getTokenExpiresAt() != null
+                && !account.getTokenExpiresAt()
+                .isAfter(Instant.now())) {
+
+            return false;
+        }
+
+        String accessToken = encryptionService.decrypt(
+                account.getEncryptedAccessToken()
+        );
+
+        var profiles = oauthService.fetchInstagramAccounts(
+                accessToken
+        );
+
+        return profiles.stream()
+                .anyMatch(profile ->
+                        igUserId.equals(profile.userId()));
+    }
+
 }

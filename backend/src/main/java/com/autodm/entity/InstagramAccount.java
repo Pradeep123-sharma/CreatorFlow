@@ -32,7 +32,7 @@ public class InstagramAccount {
             nullable = false, columnDefinition = "TEXT")
     private String encryptedAccessToken;
 
-    @Column(name = "token_expires_at", nullable = false)
+    @Column(name = "token_expires_at")
     private Instant tokenExpiresAt;
 
     @Column(name = "created_at", nullable = false,

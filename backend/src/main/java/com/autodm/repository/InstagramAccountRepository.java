@@ -13,9 +13,4 @@ public interface InstagramAccountRepository
 
     Optional<InstagramAccount> findByIgUserId(
             String igUserId);
-
-    Optional<InstagramAccount> findByUserIdAndIgUserId(
-            Long userId, String igUserId);
-
-    boolean existsByUserId(Long userId);
 }

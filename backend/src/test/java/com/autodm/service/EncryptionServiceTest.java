@@ -44,4 +44,57 @@ class EncryptionServiceTest {
                 () -> service.decrypt("invalid_token")
         );
     }
+
+
+    @Test
+    void shouldRejectTamperedCiphertext() {
+
+        String encrypted = service.encrypt("dummy_token");
+
+        byte[] decoded = Base64.getDecoder()
+                .decode(encrypted);
+
+        decoded[decoded.length - 1] ^= 1;
+
+        String tampered = Base64.getEncoder()
+                .encodeToString(decoded);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.decrypt(tampered)
+        );
+    }
+
+    @Test
+    void shouldRejectInvalidKeyLength() {
+
+        String invalidKey = Base64.getEncoder()
+                .encodeToString(new byte[16]);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EncryptionService(invalidKey)
+        );
+    }
+
+    @Test
+    void shouldRejectWrongDecryptionKey() {
+
+        String encrypted = service.encrypt("dummy_token");
+
+        byte[] wrongKey = new byte[32];
+        wrongKey[0] = 1;
+
+        EncryptionService wrongService =
+                new EncryptionService(
+                        Base64.getEncoder()
+                                .encodeToString(wrongKey)
+                );
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> wrongService.decrypt(encrypted)
+        );
+    }
+
 }

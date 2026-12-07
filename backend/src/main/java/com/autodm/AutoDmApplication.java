@@ -9,5 +9,4 @@ public class AutoDmApplication {
 	public static void main(String[] args) {
 		SpringApplication.run(AutoDmApplication.class, args);
 	}
-
 }
