@@ -1,6 +1,7 @@
 import { LandingPage } from './pages/LandingPage'
 import { AuthPage } from './pages/AuthPage'
 import { ConnectInstagramPage } from './pages/ConnectInstagramPage'
+import { DashboardPage } from './pages/DashboardPage'
 
 export function App() {
   const path = window.location.pathname
@@ -15,6 +16,10 @@ export function App() {
 
   if (path === '/connect-instagram') {
     return <ConnectInstagramPage />
+  }
+
+  if (path === '/dashboard') {
+    return <DashboardPage />
   }
 
   return <LandingPage />

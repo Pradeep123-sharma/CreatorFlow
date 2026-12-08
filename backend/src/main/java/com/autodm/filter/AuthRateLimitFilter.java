@@ -15,7 +15,7 @@ import java.time.Clock;
 
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
-    private static final String LOGIN_PATH = "/login";
+    private static final String LOGIN_PATH = "/api/auth/login";
     private static final String REGISTER_PATH = "/api/auth/register";
     private static final int DEFAULT_MAX_BUCKETS = 50_000;
 

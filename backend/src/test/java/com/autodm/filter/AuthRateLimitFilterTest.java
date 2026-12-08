@@ -24,7 +24,7 @@ class AuthRateLimitFilterTest {
         FilterChain chain = mock(FilterChain.class);
 
         for (int i = 0; i < 2; i++) {
-            MockHttpServletRequest req = postRequest("/login", "10.0.0.1");
+            MockHttpServletRequest req = postRequest("/api/auth/login", "10.0.0.1");
             MockHttpServletResponse res = new MockHttpServletResponse();
             filter.doFilter(req, res, chain);
             assertEquals(200, res.getStatus());
@@ -32,7 +32,7 @@ class AuthRateLimitFilterTest {
         verify(chain, times(2)).doFilter(any(), any());
 
 
-        MockHttpServletRequest blockedReq = postRequest("/login", "10.0.0.1");
+        MockHttpServletRequest blockedReq = postRequest("/api/auth/login", "10.0.0.1");
         MockHttpServletResponse blockedRes = new MockHttpServletResponse();
         filter.doFilter(blockedReq, blockedRes, chain);
         assertEquals(429, blockedRes.getStatus());
@@ -42,7 +42,7 @@ class AuthRateLimitFilterTest {
 
 
         MockHttpServletResponse otherIpRes = new MockHttpServletResponse();
-        filter.doFilter(postRequest("/login", "10.0.0.2"), otherIpRes, chain);
+        filter.doFilter(postRequest("/api/auth/login", "10.0.0.2"), otherIpRes, chain);
         assertEquals(200, otherIpRes.getStatus());
 
         MockHttpServletResponse registerRes = new MockHttpServletResponse();
@@ -52,7 +52,7 @@ class AuthRateLimitFilterTest {
 
         nowMillis.addAndGet(60_000L);
         MockHttpServletResponse resetRes = new MockHttpServletResponse();
-        filter.doFilter(postRequest("/login", "10.0.0.1"), resetRes, chain);
+        filter.doFilter(postRequest("/api/auth/login", "10.0.0.1"), resetRes, chain);
         assertEquals(200, resetRes.getStatus());
         verify(chain, times(5)).doFilter(any(), any());
     }

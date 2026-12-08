@@ -94,6 +94,7 @@ public class SecurityConfig {
                         "/error",
                         "/actuator/health",
                         "/actuator/health/**",
+                        "/api/auth/login",
                         "/api/auth/register",
                         "/api/auth/csrf"
                 ).permitAll()
@@ -116,6 +117,7 @@ public class SecurityConfig {
 
 
         http.formLogin(form -> form
+                .loginProcessingUrl("/api/auth/login")
                 .successHandler((request, response, authentication) -> {
                     if (isApiRequest(request)) {
                         writeJson(

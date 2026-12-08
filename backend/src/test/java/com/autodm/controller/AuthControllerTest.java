@@ -99,7 +99,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.message").value("Email already registered"));
 
 
-        MvcResult loginResult = mockMvc.perform(post("/login")
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .accept(MediaType.APPLICATION_JSON)
@@ -138,7 +138,7 @@ class AuthControllerTest {
 
     @Test
     void shouldRejectInvalidLoginCredentialsWith401Json() throws Exception {
-        mockMvc.perform(post("/login")
+        mockMvc.perform(post("/api/auth/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .accept(MediaType.APPLICATION_JSON)

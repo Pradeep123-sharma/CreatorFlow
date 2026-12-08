@@ -61,25 +61,28 @@ async function signIn(email, password, csrf) {
     },
     body: formData,
   })
-  const finalUrl = new URL(response.url, window.location.origin)
-
-  if (
-    response.redirected &&
-    finalUrl.pathname === '/api/instagram/status' &&
-    response.ok
-  ) {
-    return
-  }
-
-  if (response.redirected && finalUrl.pathname === '/api/auth/login') {
-    throw new Error('Unable to sign in. Please check your email and password.')
-  }
 
   if (!response.ok) {
     throw new Error(await getResponseError(response))
   }
 
-  throw new Error('Unable to sign in. Please check your email and password.')
+  const result = await response.json()
+  if (!result.authenticated) {
+    throw new Error('Unable to sign in. Please check your email and password.')
+  }
+}
+
+async function getInstagramStatus() {
+  const response = await fetch('/api/instagram/status', {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  })
+
+  if (!response.ok) {
+    throw new Error(await getResponseError(response))
+  }
+
+  return response.json()
 }
 
 export function AuthPage({ mode }) {
@@ -100,7 +103,10 @@ export function AuthPage({ mode }) {
         await registerAccount(email.trim(), password, csrf)
       }
       await signIn(email.trim(), password, csrf)
-      window.location.assign('/connect-instagram')
+      const instagramStatus = await getInstagramStatus()
+      window.location.assign(
+        instagramStatus.connected ? '/dashboard' : '/connect-instagram',
+      )
     } catch (submitError) {
       setError(submitError.message)
       setIsSubmitting(false)
