@@ -1,0 +1,429 @@
+package com.autodm.service;
+
+import com.autodm.dto.PrivateReplyEligibilityResult;
+import com.autodm.dto.PrivateReplyRequest;
+import com.autodm.dto.PrivateReplyResponse;
+import com.autodm.dto.SelectedAutomationRule;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class PrivateReplyExecutionServiceTest {
+
+    private static final Long EVENT_ID = 1L;
+    private static final Long DELIVERY_ID = 10L;
+    private static final String IG_ACCOUNT_ID = "17841400000000001";
+    private static final String COMMENT_ID = "17900000000000001";
+    private static final String MEDIA_ID = "18000000000000001";
+    private static final String COMMENTER_ID = "123456789";
+    private static final String REPLY_MESSAGE = "Thanks for your interest!";
+    private static final String ACCESS_TOKEN = "dummy-test-token";
+    private static final PrivateReplyResponse RESPONSE =
+            new PrivateReplyResponse(COMMENTER_ID, "mid.test123");
+
+    private PrivateReplyEligibilityService eligibilityService;
+    private AutomationRuleSelectionService selectionService;
+    private InstagramMessagingClient messagingClient;
+    private InstagramAccessTokenService accessTokenService;
+    private FinalPrivateReplyEligibilityService finalEligibilityService;
+    private MessageDeliveryReservationService reservationService;
+    private MessageDeliveryStatusService statusService;
+    private PrivateReplyExecutionService service;
+    private SelectedAutomationRule selectedRule;
+
+    @BeforeEach
+    void setUp() {
+        eligibilityService = mock(PrivateReplyEligibilityService.class);
+        selectionService = mock(AutomationRuleSelectionService.class);
+        messagingClient = mock(InstagramMessagingClient.class);
+        accessTokenService = mock(InstagramAccessTokenService.class);
+        finalEligibilityService = mock(FinalPrivateReplyEligibilityService.class);
+        reservationService = mock(MessageDeliveryReservationService.class);
+        statusService = mock(MessageDeliveryStatusService.class);
+
+        service = new PrivateReplyExecutionService(
+                eligibilityService,
+                selectionService,
+                messagingClient,
+                accessTokenService,
+                finalEligibilityService,
+                reservationService,
+                statusService
+        );
+
+        selectedRule = new SelectedAutomationRule(
+                1L, 1L, 5L, IG_ACCOUNT_ID, COMMENT_ID, MEDIA_ID, COMMENTER_ID, REPLY_MESSAGE
+        );
+    }
+
+    private void prepareValidRule() {
+        when(eligibilityService.evaluateById(EVENT_ID))
+                .thenReturn(PrivateReplyEligibilityResult.allowed());
+        when(selectionService.selectRule(EVENT_ID))
+                .thenReturn(Optional.of(selectedRule));
+        when(messagingClient.preparePrivateReply(COMMENT_ID, REPLY_MESSAGE))
+                .thenReturn(PrivateReplyRequest.of(COMMENT_ID, REPLY_MESSAGE));
+    }
+
+    private void prepareVerifiedRule() {
+        prepareValidRule();
+        when(accessTokenService.getAccessToken(1L, 5L, IG_ACCOUNT_ID))
+                .thenReturn(ACCESS_TOKEN);
+        when(finalEligibilityService.evaluate(
+                IG_ACCOUNT_ID, COMMENT_ID, MEDIA_ID, COMMENTER_ID, ACCESS_TOKEN))
+                .thenReturn(PrivateReplyEligibilityResult.allowed());
+    }
+
+    private void prepareEnabledExecution() {
+        prepareVerifiedRule();
+        when(messagingClient.isMessagingEnabled()).thenReturn(true);
+    }
+
+    private void stubReservation(Optional<Long> reservation) {
+        when(reservationService.reserveDelivery(
+                EVENT_ID, 1L, IG_ACCOUNT_ID, COMMENT_ID, REPLY_MESSAGE))
+                .thenReturn(reservation);
+    }
+
+    private void prepareClaimedExecution() {
+        prepareEnabledExecution();
+        stubReservation(Optional.of(DELIVERY_ID));
+        when(reservationService.claimDelivery(DELIVERY_ID)).thenReturn(true);
+    }
+
+    private void stubSuccessfulSend() {
+        when(messagingClient.sendPrivateReply(
+                IG_ACCOUNT_ID, COMMENT_ID, REPLY_MESSAGE, ACCESS_TOKEN))
+                .thenReturn(RESPONSE);
+    }
+
+    private void verifyNoMessageSent() {
+        verify(messagingClient, never()).sendPrivateReply(
+                nullable(String.class), nullable(String.class),
+                nullable(String.class), nullable(String.class));
+    }
+
+    private void assertNoDeliverySideEffects() {
+        verifyNoInteractions(reservationService, statusService);
+        verifyNoMessageSent();
+    }
+
+    private void assertSendingFailure(String exceptionMessage, String status, String code) {
+        prepareClaimedExecution();
+        when(messagingClient.sendPrivateReply(
+                IG_ACCOUNT_ID, COMMENT_ID, REPLY_MESSAGE, ACCESS_TOKEN))
+                .thenThrow(new IllegalStateException(exceptionMessage));
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals(EVENT_ID, result.eventId());
+        assertEquals(DELIVERY_ID, result.deliveryId());
+        assertEquals(status, result.status());
+        assertEquals(code, result.reason());
+        if ("FAILED".equals(status)) {
+            verify(statusService).markFailed(DELIVERY_ID, code);
+        } else {
+            verify(statusService).markUnknown(DELIVERY_ID, code);
+        }
+        verifyNoMoreInteractions(statusService);
+        verify(messagingClient, times(1)).sendPrivateReply(
+                nullable(String.class), nullable(String.class),
+                nullable(String.class), nullable(String.class));
+    }
+
+    private void assertClaimedSkip(String reason) {
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals(DELIVERY_ID, result.deliveryId());
+        assertEquals("SKIPPED", result.status());
+        assertEquals(reason, result.reason());
+        verify(statusService).markSkipped(DELIVERY_ID, reason);
+        verifyNoMoreInteractions(statusService);
+        verifyNoMessageSent();
+    }
+
+    @Test
+    void shouldRejectNullEventId() {
+        var result = service.executePrivateReply(null);
+        assertEquals("SKIPPED", result.status());
+        assertEquals("INVALID_EVENT_ID", result.reason());
+        assertNull(result.deliveryId());
+        verifyNoInteractions(eligibilityService, selectionService,
+                messagingClient, accessTokenService, finalEligibilityService);
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldRejectZeroEventId() {
+        var result = service.executePrivateReply(0L);
+        assertEquals("SKIPPED", result.status());
+        assertEquals("INVALID_EVENT_ID", result.reason());
+        verifyNoInteractions(eligibilityService, selectionService,
+                messagingClient, accessTokenService, finalEligibilityService);
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldRejectNegativeEventId() {
+        var result = service.executePrivateReply(-1L);
+        assertEquals("SKIPPED", result.status());
+        assertEquals("INVALID_EVENT_ID", result.reason());
+        verifyNoInteractions(eligibilityService, selectionService,
+                messagingClient, accessTokenService, finalEligibilityService);
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldBlockExecutionWhenMessagingDisabled() {
+        when(messagingClient.isMessagingEnabled()).thenReturn(false);
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("BLOCKED", result.status());
+        assertEquals("MESSAGING_DISABLED", result.reason());
+        verifyNoInteractions(eligibilityService, selectionService,
+                accessTokenService, finalEligibilityService);
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldRejectIneligibleExecution() {
+        when(messagingClient.isMessagingEnabled()).thenReturn(true);
+        when(eligibilityService.evaluateById(EVENT_ID))
+                .thenReturn(PrivateReplyEligibilityResult.rejected("DELIVERY_ALREADY_EXISTS"));
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("SKIPPED", result.status());
+        assertEquals("DELIVERY_ALREADY_EXISTS", result.reason());
+        verifyNoInteractions(selectionService, accessTokenService, finalEligibilityService);
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldSkipExecutionWithoutMatchingRule() {
+        when(messagingClient.isMessagingEnabled()).thenReturn(true);
+        when(eligibilityService.evaluateById(EVENT_ID))
+                .thenReturn(PrivateReplyEligibilityResult.allowed());
+        when(selectionService.selectRule(EVENT_ID)).thenReturn(Optional.empty());
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("SKIPPED", result.status());
+        assertEquals("NO_MATCHING_RULE", result.reason());
+        verifyNoInteractions(accessTokenService, finalEligibilityService);
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldRejectInvalidPrivateReplyRequest() {
+        when(messagingClient.isMessagingEnabled()).thenReturn(true);
+        when(eligibilityService.evaluateById(EVENT_ID))
+                .thenReturn(PrivateReplyEligibilityResult.allowed());
+        when(selectionService.selectRule(EVENT_ID)).thenReturn(Optional.of(selectedRule));
+        when(messagingClient.preparePrivateReply(COMMENT_ID, REPLY_MESSAGE))
+                .thenThrow(new IllegalArgumentException("Invalid private reply"));
+
+        assertThrows(IllegalArgumentException.class, () -> service.executePrivateReply(EVENT_ID));
+        verifyNoInteractions(accessTokenService, finalEligibilityService);
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldBlockExecutionWhenTokenRetrievalFails() {
+        prepareEnabledExecution();
+        when(accessTokenService.getAccessToken(1L, 5L, IG_ACCOUNT_ID))
+                .thenThrow(new IllegalStateException("dummy failure"));
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("BLOCKED", result.status());
+        assertEquals("ACCESS_TOKEN_RETRIEVAL_FAILED", result.reason());
+        verifyNoInteractions(finalEligibilityService);
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldBlockExecutionWhenFinalEligibilityFails() {
+        prepareEnabledExecution();
+        when(finalEligibilityService.evaluate(
+                IG_ACCOUNT_ID, COMMENT_ID, MEDIA_ID, COMMENTER_ID, ACCESS_TOKEN))
+                .thenReturn(PrivateReplyEligibilityResult.rejected("COMMENT_MEDIA_MISMATCH"));
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("BLOCKED", result.status());
+        assertEquals("COMMENT_MEDIA_MISMATCH", result.reason());
+        assertNoDeliverySideEffects();
+    }
+
+    @Test
+    void shouldSkipExecutionWhenReservationRejected() {
+        prepareEnabledExecution();
+        stubReservation(Optional.empty());
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("SKIPPED", result.status());
+        assertEquals("DELIVERY_NOT_RESERVED", result.reason());
+        assertNull(result.deliveryId());
+        verify(reservationService, never()).claimDelivery(anyLong());
+        verifyNoInteractions(statusService);
+        verifyNoMessageSent();
+    }
+
+    @Test
+    void shouldBlockExecutionWhenClaimRejected() {
+        prepareEnabledExecution();
+        stubReservation(Optional.of(DELIVERY_ID));
+        when(reservationService.claimDelivery(DELIVERY_ID)).thenReturn(false);
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("BLOCKED", result.status());
+        assertEquals("DELIVERY_CLAIM_REJECTED", result.reason());
+        assertEquals(DELIVERY_ID, result.deliveryId());
+        verifyNoInteractions(statusService);
+        verifyNoMessageSent();
+    }
+
+    @Test
+    void shouldReserveClaimAndSendInCorrectOrder() {
+        prepareClaimedExecution();
+        stubSuccessfulSend();
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals(EVENT_ID, result.eventId());
+        assertEquals(DELIVERY_ID, result.deliveryId());
+        assertEquals("SENT", result.status());
+        assertEquals("META_MESSAGE_ACCEPTED", result.reason());
+        var order = inOrder(messagingClient, eligibilityService, selectionService,
+                accessTokenService, finalEligibilityService, reservationService, statusService);
+        order.verify(messagingClient).isMessagingEnabled();
+        order.verify(eligibilityService).evaluateById(EVENT_ID);
+        order.verify(selectionService).selectRule(EVENT_ID);
+        order.verify(messagingClient).preparePrivateReply(COMMENT_ID, REPLY_MESSAGE);
+        order.verify(accessTokenService).getAccessToken(1L, 5L, IG_ACCOUNT_ID);
+        order.verify(finalEligibilityService).evaluate(
+                IG_ACCOUNT_ID, COMMENT_ID, MEDIA_ID, COMMENTER_ID, ACCESS_TOKEN);
+        order.verify(reservationService).reserveDelivery(
+                EVENT_ID, 1L, IG_ACCOUNT_ID, COMMENT_ID, REPLY_MESSAGE);
+        order.verify(reservationService).claimDelivery(DELIVERY_ID);
+        order.verify(selectionService).selectRule(EVENT_ID);
+        order.verify(messagingClient).isMessagingEnabled();
+        order.verify(messagingClient).sendPrivateReply(
+                IG_ACCOUNT_ID, COMMENT_ID, REPLY_MESSAGE, ACCESS_TOKEN);
+        order.verify(statusService).markSent(DELIVERY_ID, RESPONSE);
+        verifyNoMoreInteractions(statusService);
+        verify(accessTokenService, times(1)).getAccessToken(1L, 5L, IG_ACCOUNT_ID);
+        verify(finalEligibilityService, times(1)).evaluate(
+                IG_ACCOUNT_ID, COMMENT_ID, MEDIA_ID, COMMENTER_ID, ACCESS_TOKEN);
+        verify(messagingClient, times(1)).sendPrivateReply(
+                nullable(String.class), nullable(String.class),
+                nullable(String.class), nullable(String.class));
+    }
+
+    @Test
+    void shouldHandleBadRequest() {
+        assertSendingFailure("META_HTTP_400", "FAILED", "META_HTTP_400");
+    }
+
+    @Test
+    void shouldHandleUnauthorized() {
+        assertSendingFailure("META_HTTP_401", "FAILED", "META_HTTP_401");
+    }
+
+    @Test
+    void shouldHandleForbidden() {
+        assertSendingFailure("META_HTTP_403", "FAILED", "META_HTTP_403");
+    }
+
+    @Test
+    void shouldHandleNotFound() {
+        assertSendingFailure("META_HTTP_404", "FAILED", "META_HTTP_404");
+    }
+
+    @Test
+    void shouldHandleRateLimited() {
+        assertSendingFailure("META_HTTP_429", "UNKNOWN", "META_HTTP_429");
+    }
+
+    @Test
+    void shouldHandleServerError() {
+        assertSendingFailure("META_HTTP_500", "UNKNOWN", "META_HTTP_500");
+    }
+
+    @Test
+    void shouldHandleTimeout() {
+        assertSendingFailure("META_DELIVERY_UNKNOWN", "UNKNOWN", "META_DELIVERY_UNKNOWN");
+    }
+
+    @Test
+    void shouldHandleInvalidResponse() {
+        assertSendingFailure("META_INVALID_RESPONSE", "UNKNOWN", "META_INVALID_RESPONSE");
+    }
+
+    @Test
+    void shouldHandleSensitiveException() {
+        assertSendingFailure("dummy-test-token must not leak", "UNKNOWN", "META_DELIVERY_UNKNOWN");
+    }
+
+    @Test
+    void shouldSkipWhenRuleChangesAfterClaim() {
+        prepareClaimedExecution();
+        var changed = new SelectedAutomationRule(1L, 1L, 5L,
+                IG_ACCOUNT_ID, COMMENT_ID, MEDIA_ID, COMMENTER_ID, "Changed reply");
+        when(selectionService.selectRule(EVENT_ID)).thenReturn(
+                Optional.of(selectedRule), Optional.of(changed));
+        assertClaimedSkip("AUTOMATION_RULE_CHANGED");
+    }
+
+    @Test
+    void shouldSkipWhenRuleDisappearsAfterClaim() {
+        prepareClaimedExecution();
+        when(selectionService.selectRule(EVENT_ID)).thenReturn(
+                Optional.of(selectedRule), Optional.empty());
+        assertClaimedSkip("AUTOMATION_RULE_CHANGED");
+    }
+
+    @Test
+    void shouldSkipWhenMessagingDisabledAfterClaim() {
+        prepareClaimedExecution();
+        when(messagingClient.isMessagingEnabled()).thenReturn(true, false);
+        assertClaimedSkip("MESSAGING_DISABLED");
+    }
+
+    @Test
+    void shouldNotResendWhenSentPersistenceFails() {
+        prepareClaimedExecution();
+        stubSuccessfulSend();
+        doThrow(new IllegalStateException("database failure"))
+                .when(statusService).markSent(DELIVERY_ID, RESPONSE);
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals(DELIVERY_ID, result.deliveryId());
+        assertEquals("UNKNOWN", result.status());
+        assertEquals("STATUS_PERSISTENCE_FAILED", result.reason());
+        verify(statusService).markSent(DELIVERY_ID, RESPONSE);
+        verifyNoMoreInteractions(statusService);
+        verify(messagingClient, times(1)).sendPrivateReply(
+                IG_ACCOUNT_ID, COMMENT_ID, REPLY_MESSAGE, ACCESS_TOKEN);
+    }
+
+    @Test
+    void shouldReturnUnknownWhenFailurePersistenceFails() {
+        prepareClaimedExecution();
+        when(messagingClient.sendPrivateReply(
+                IG_ACCOUNT_ID, COMMENT_ID, REPLY_MESSAGE, ACCESS_TOKEN))
+                .thenThrow(new IllegalStateException("META_HTTP_400"));
+        doThrow(new IllegalStateException("database failure"))
+                .when(statusService).markFailed(DELIVERY_ID, "META_HTTP_400");
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("UNKNOWN", result.status());
+        assertEquals("STATUS_PERSISTENCE_FAILED", result.reason());
+        verify(statusService).markFailed(DELIVERY_ID, "META_HTTP_400");
+        verifyNoMoreInteractions(statusService);
+        verify(messagingClient, times(1)).sendPrivateReply(
+                IG_ACCOUNT_ID, COMMENT_ID, REPLY_MESSAGE, ACCESS_TOKEN);
+    }
+
+    @Test
+    void shouldNotSendWhenSkipPersistenceFails() {
+        prepareClaimedExecution();
+        when(messagingClient.isMessagingEnabled()).thenReturn(true, false);
+        doThrow(new IllegalStateException("database failure"))
+                .when(statusService).markSkipped(DELIVERY_ID, "MESSAGING_DISABLED");
+        var result = service.executePrivateReply(EVENT_ID);
+        assertEquals("UNKNOWN", result.status());
+        assertEquals("STATUS_PERSISTENCE_FAILED", result.reason());
+        verify(statusService).markSkipped(DELIVERY_ID, "MESSAGING_DISABLED");
+        verifyNoMoreInteractions(statusService);
+        verifyNoMessageSent();
+    }
+}
