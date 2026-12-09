@@ -1,100 +1,30 @@
 import { useState } from 'react'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { BrandLogo } from '../components/ui/BrandLogo'
-
-async function getCsrfToken() {
-  const response = await fetch('/api/auth/csrf', {
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  })
-
-  if (!response.ok) {
-    throw new Error('Unable to start a secure session. Please try again.')
-  }
-
-  const csrf = await response.json()
-  if (!csrf.token || !csrf.headerName || !csrf.parameterName) {
-    throw new Error('Unable to start a secure session. Please try again.')
-  }
-
-  return csrf
-}
-
-async function getResponseError(response) {
-  try {
-    const body = await response.json()
-    return body.detail || body.message || body.title || 'Something went wrong.'
-  } catch {
-    return 'Something went wrong. Please try again.'
-  }
-}
-
-async function registerAccount(email, password, csrf) {
-  const response = await fetch('/api/auth/register', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      [csrf.headerName]: csrf.token,
-    },
-    body: JSON.stringify({ email, password }),
-  })
-
-  if (!response.ok) {
-    throw new Error(await getResponseError(response))
-  }
-}
-
-async function signIn(email, password, csrf) {
-  const formData = new URLSearchParams({
-    username: email,
-    password,
-    [csrf.parameterName]: csrf.token,
-  })
-  const response = await fetch('/api/auth/login', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: formData,
-  })
-
-  if (!response.ok) {
-    throw new Error(await getResponseError(response))
-  }
-
-  const result = await response.json()
-  if (!result.authenticated) {
-    throw new Error('Unable to sign in. Please check your email and password.')
-  }
-}
-
-async function getInstagramStatus() {
-  const response = await fetch('/api/instagram/status', {
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  })
-
-  if (!response.ok) {
-    throw new Error(await getResponseError(response))
-  }
-
-  return response.json()
-}
+import {
+  getCsrfToken,
+  registerAccount,
+  signIn,
+} from '../services/authService'
+import { fetchInstagramStatus } from '../services/instagramService'
 
 export function AuthPage({ mode }) {
   const isRegister = mode === 'register'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
+  const [isConfirmPasswordVisible, setIsConfirmPasswordVisible] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
+    if (isRegister && password !== confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
     setIsSubmitting(true)
 
     try {
@@ -103,7 +33,7 @@ export function AuthPage({ mode }) {
         await registerAccount(email.trim(), password, csrf)
       }
       await signIn(email.trim(), password, csrf)
-      const instagramStatus = await getInstagramStatus()
+      const instagramStatus = await fetchInstagramStatus()
       window.location.assign(
         instagramStatus.connected ? '/dashboard' : '/connect-instagram',
       )
@@ -196,25 +126,84 @@ export function AuthPage({ mode }) {
                 >
                   Password
                 </label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  name="password"
-                  autoComplete={isRegister ? 'new-password' : 'current-password'}
-                  minLength={isRegister ? 8 : undefined}
-                  maxLength={72}
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={isRegister ? 'At least 8 characters' : 'Your password'}
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm text-zinc-950 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
-                />
+                <div className="relative">
+                  <input
+                    id="auth-password"
+                    type={isPasswordVisible ? 'text' : 'password'}
+                    name="password"
+                    autoComplete={isRegister ? 'new-password' : 'current-password'}
+                    minLength={isRegister ? 8 : undefined}
+                    maxLength={72}
+                    required
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={isRegister ? 'At least 8 characters' : 'Your password'}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 pr-12 text-sm text-zinc-950 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                  />
+                  <button
+                    type="button"
+                    aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
+                    aria-pressed={isPasswordVisible}
+                    onClick={() => setIsPasswordVisible((visible) => !visible)}
+                    className="absolute inset-y-0 right-0 flex items-center px-4 text-zinc-500 transition hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-emerald-700"
+                  >
+                    {isPasswordVisible ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
                 {isRegister && (
                   <p className="mt-2 text-xs text-zinc-500">
                     Use at least 8 characters.
                   </p>
                 )}
               </div>
+
+              {isRegister && (
+                <div>
+                  <label
+                    htmlFor="auth-confirm-password"
+                    className="mb-2 block text-sm font-semibold text-zinc-800"
+                  >
+                    Confirm password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="auth-confirm-password"
+                      type={isConfirmPasswordVisible ? 'text' : 'password'}
+                      name="confirmPassword"
+                      autoComplete="new-password"
+                      maxLength={72}
+                      required
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      placeholder="Re-enter your password"
+                      className="w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 pr-12 text-sm text-zinc-950 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                    />
+                    <button
+                      type="button"
+                      aria-label={
+                        isConfirmPasswordVisible
+                          ? 'Hide confirm password'
+                          : 'Show confirm password'
+                      }
+                      aria-pressed={isConfirmPasswordVisible}
+                      onClick={() =>
+                        setIsConfirmPasswordVisible((visible) => !visible)
+                      }
+                      className="absolute inset-y-0 right-0 flex items-center px-4 text-zinc-500 transition hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-emerald-700"
+                    >
+                      {isConfirmPasswordVisible ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {error && (
                 <p

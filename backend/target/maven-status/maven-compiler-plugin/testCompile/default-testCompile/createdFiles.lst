@@ -1,0 +1,12 @@
+com\autodm\filter\JdbcAuthRateLimitStoreTest.class
+com\autodm\service\OAuthStateServiceTest.class
+com\autodm\service\JdbcOAuthStateStoreTest.class
+com\autodm\config\SecurityConfigOAuthTest.class
+com\autodm\service\EncryptionServiceTest.class
+com\autodm\controller\InstagramControllerTest.class
+com\autodm\AutoDmApplicationTests.class
+com\autodm\service\InstagramOAuthServiceTest.class
+com\autodm\controller\AuthControllerTest.class
+com\autodm\filter\AuthRateLimitFilterTest.class
+com\autodm\filter\AuthRateLimitFilterTest$MutableClock.class
+com\autodm\service\InstagramAccountServiceTest.class
