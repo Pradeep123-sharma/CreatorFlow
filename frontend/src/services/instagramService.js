@@ -12,3 +12,10 @@ export async function disconnectInstagramAccount(accountId) {
     headers: { [csrf.headerName]: csrf.token },
   })
 }
+
+export function verifyInstagramAccount(igUserId) {
+  const query = new URLSearchParams({ igUserId })
+  return fetchJson(`/api/instagram/verify?${query.toString()}`, {
+    cache: 'no-store',
+  })
+}

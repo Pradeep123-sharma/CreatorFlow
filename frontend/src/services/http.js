@@ -26,5 +26,6 @@ export async function fetchJson(url, options = {}) {
     throw new ApiError(await getResponseError(response), response.status)
   }
 
+  if (response.status === 204) return null
   return response.json()
 }

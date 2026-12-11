@@ -7,9 +7,7 @@ function getStorageKey(email) {
 function createEmptyWorkspace() {
   return {
     version: STORAGE_VERSION,
-    automations: [],
     templates: [],
-    activity: [],
   }
 }
 
@@ -27,11 +25,7 @@ export function loadWorkspace(email) {
 
     return {
       version: STORAGE_VERSION,
-      automations: Array.isArray(workspace.automations)
-        ? workspace.automations
-        : [],
       templates: Array.isArray(workspace.templates) ? workspace.templates : [],
-      activity: Array.isArray(workspace.activity) ? workspace.activity : [],
     }
   } catch {
     throw new Error(
@@ -43,6 +37,9 @@ export function loadWorkspace(email) {
 export function saveWorkspace(email, workspace) {
   window.localStorage.setItem(
     getStorageKey(email),
-    JSON.stringify({ ...workspace, version: STORAGE_VERSION }),
+    JSON.stringify({
+      version: STORAGE_VERSION,
+      templates: Array.isArray(workspace.templates) ? workspace.templates : [],
+    }),
   )
 }

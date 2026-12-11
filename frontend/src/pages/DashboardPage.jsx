@@ -20,8 +20,6 @@ import {
 } from 'lucide-react'
 import { BrandLogo } from '../components/ui/BrandLogo'
 import {
-  AutomationBuilderScreen,
-  AutomationListScreen,
   ActivityLogsScreen,
   AccountsScreen,
   ContentPickerScreen,
@@ -30,11 +28,27 @@ import {
   OverviewScreen,
 } from './dashboard/DashboardScreens'
 import {
+  AutomationBuilderScreen,
+  AutomationListScreen,
+} from './dashboard/AutomationScreens'
+import {
   fetchDashboardData,
 } from '../services/dashboardService'
 import { ApiError as DashboardApiError } from '../services/http'
-import { disconnectInstagramAccount } from '../services/instagramService'
+import {
+  disconnectInstagramAccount,
+  verifyInstagramAccount,
+} from '../services/instagramService'
 import { signOut } from '../services/authService'
+import {
+  createAutomationRule,
+  deleteAutomationRule,
+  fetchAutomationRule,
+  fetchAutomationRules,
+  setAutomationRuleActive,
+  updateAutomationRule,
+} from '../services/automationRuleService'
+import { fetchDeliveryHistory } from '../services/deliveryService'
 import {
   getDashboardPath,
   resolveDashboardScreen,
@@ -242,8 +256,8 @@ function StorageNotice() {
     <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
       <p>
-        Automation and template settings are saved in this browser only. Server
-        automation and delivery logs need backend support.
+        Message templates are saved in this browser only. Automation rules and
+        dashboard metrics are loaded from the backend.
       </p>
     </div>
   )
@@ -252,19 +266,33 @@ function StorageNotice() {
 export function DashboardPage({ initialScreen = 'overview' }) {
   const [user, setUser] = useState(null)
   const [accounts, setAccounts] = useState([])
-  const [workspace, setWorkspace] = useState({
-    automations: [],
-    templates: [],
-    activity: [],
+  const [summary, setSummary] = useState(null)
+  const [automations, setAutomations] = useState([])
+  const [deliveryHistory, setDeliveryHistory] = useState({
+    content: [],
+    page: 0,
+    totalElements: 0,
+    totalPages: 0,
   })
+  const [deliverySearchInput, setDeliverySearchInput] = useState('')
+  const [deliveryStatus, setDeliveryStatus] = useState('')
+  const [deliveryAccountId, setDeliveryAccountId] = useState('')
+  const [deliveryPage, setDeliveryPage] = useState(0)
+  const [deliveryRetry, setDeliveryRetry] = useState(0)
+  const [isLoadingDeliveries, setIsLoadingDeliveries] = useState(false)
+  const [deliveryError, setDeliveryError] = useState('')
+  const [workspace, setWorkspace] = useState({ templates: [] })
   const [activeScreen, setActiveScreen] = useState(initialScreen)
   const [editingAutomation, setEditingAutomation] = useState(null)
   const [builderInitialMessage, setBuilderInitialMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
+  const [isLoadingAutomations, setIsLoadingAutomations] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
+  const [busyRuleId, setBusyRuleId] = useState(null)
+  const [verifyingAccountId, setVerifyingAccountId] = useState(null)
   const [selectedContentIds, setSelectedContentIds] = useState([])
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -290,17 +318,58 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   }, [])
 
   useEffect(() => {
+    if (activeScreen !== 'activity') return undefined
+
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
+      setIsLoadingDeliveries(true)
+      setDeliveryError('')
+      try {
+        const result = await fetchDeliveryHistory({
+          page: deliveryPage,
+          size: 20,
+          status: deliveryStatus || undefined,
+          accountId: deliveryAccountId || undefined,
+          search: deliverySearchInput,
+        })
+        if (!cancelled) setDeliveryHistory(result)
+      } catch (historyError) {
+        if (!cancelled) setDeliveryError(historyError.message)
+      } finally {
+        if (!cancelled) setIsLoadingDeliveries(false)
+      }
+    }, 250)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [
+    activeScreen,
+    deliveryAccountId,
+    deliveryPage,
+    deliveryRetry,
+    deliverySearchInput,
+    deliveryStatus,
+  ])
+
+  useEffect(() => {
     let cancelled = false
 
     async function loadDashboard() {
       try {
-        const result = await fetchDashboardData()
+        const [result, rules] = await Promise.all([
+          fetchDashboardData(),
+          fetchAutomationRules(),
+        ])
         if (cancelled) return
 
         const savedWorkspace = loadWorkspace(result.user.email)
         setUser(result.user)
         setAccounts(result.accounts)
-        setWorkspace(savedWorkspace)
+        setSummary(result.summary)
+        setAutomations(rules)
+        setWorkspace({ templates: savedWorkspace.templates })
       } catch (loadError) {
         if (cancelled) return
         if (
@@ -312,7 +381,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
         }
         setError(loadError.message)
       } finally {
-        if (!cancelled) setIsLoading(false)
+        if (!cancelled) {
+          setIsLoading(false)
+          setIsLoadingAutomations(false)
+        }
       }
     }
 
@@ -328,7 +400,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
         if (!user?.email) {
           throw new Error('Your account could not be identified. Please sign in again.')
         }
-        saveWorkspace(user.email, nextWorkspace)
+        saveWorkspace(user.email, { templates: nextWorkspace.templates })
         setWorkspace(nextWorkspace)
         setActionError('')
         setSuccessMessage(message)
@@ -349,9 +421,15 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     setIsRefreshing(true)
     setError('')
     try {
-      const result = await fetchDashboardData()
+      const [result, rules] = await Promise.all([
+        fetchDashboardData(),
+        fetchAutomationRules(),
+      ])
       setUser(result.user)
       setAccounts(result.accounts)
+      setSummary(result.summary)
+      setAutomations(rules)
+      setIsLoadingAutomations(false)
     } catch (refreshError) {
       if (
         refreshError instanceof DashboardApiError &&
@@ -387,55 +465,125 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     navigate('builder')
   }
 
-  const handleSaveAutomation = (form) => {
-    const now = new Date().toISOString()
-    const existing = editingAutomation
-    const savedAutomation = {
-      ...form,
-      id: existing?.id || createId(),
-      createdAt: existing?.createdAt || now,
-      updatedAt: now,
+  const handleSaveAutomation = async (form) => {
+    setActionError('')
+    try {
+      const saved = editingAutomation
+        ? await updateAutomationRule(editingAutomation.id, form)
+        : await createAutomationRule(form)
+      setAutomations((current) =>
+        editingAutomation
+          ? current.map((rule) => (rule.id === saved.id ? saved : rule))
+          : [saved, ...current],
+      )
+      setEditingAutomation(null)
+      setBuilderInitialMessage('')
+      navigate('automations')
+      setSuccessMessage(
+        editingAutomation ? 'Automation changes saved.' : 'Automation created.',
+      )
+      return true
+    } catch (saveError) {
+      setActionError(saveError.message)
+      return false
     }
-    const automations = existing
-      ? workspace.automations.map((item) =>
-          item.id === existing.id ? savedAutomation : item,
-        )
-      : [savedAutomation, ...workspace.automations]
-
-    const saved = persistWorkspace(
-      { ...workspace, automations },
-      existing ? 'Automation changes saved.' : 'Automation saved.',
-    )
-    if (!saved) return
-    setEditingAutomation(null)
-    setBuilderInitialMessage('')
-    navigate('automations')
   }
 
-  const handleToggleAutomation = (automationId, active) => {
-    const automations = workspace.automations.map((automation) =>
-      automation.id === automationId ? { ...automation, active } : automation,
-    )
-    persistWorkspace(
-      { ...workspace, automations },
-      `Automation ${active ? 'activated' : 'paused'} in this browser.`,
-    )
+  const handleToggleAutomation = async (automation, active) => {
+    if (busyRuleId !== null) return
+    setActionError('')
+    setBusyRuleId(automation.id)
+    try {
+      const saved = await setAutomationRuleActive(automation.id, active)
+      setAutomations((current) =>
+        current.map((rule) => (rule.id === saved.id ? saved : rule)),
+      )
+      setSuccessMessage(
+        `Automation ${active ? 'activated' : 'deactivated'}.`,
+      )
+    } catch (toggleError) {
+      setActionError(toggleError.message)
+    } finally {
+      setBusyRuleId(null)
+    }
   }
 
-  const handleDeleteAutomation = (automation) => {
+  const handleDeleteAutomation = async (automation) => {
+    if (busyRuleId !== null) return false
     if (!window.confirm(`Delete “${automation.name}”? This cannot be undone.`)) {
-      return
+      return false
     }
-    persistWorkspace(
-      {
-        ...workspace,
-        automations: workspace.automations.filter(
-          (item) => item.id !== automation.id,
-        ),
-      },
-      'Automation deleted.',
-    )
+    setActionError('')
+    setBusyRuleId(automation.id)
+    try {
+      await deleteAutomationRule(automation.id)
+      setAutomations((current) =>
+        current.filter((item) => item.id !== automation.id),
+      )
+      setSuccessMessage('Automation deleted.')
+      return true
+    } catch (deleteError) {
+      setActionError(deleteError.message)
+      return false
+    } finally {
+      setBusyRuleId(null)
+    }
   }
+
+  const handleEditAutomation = async (automation) => {
+    if (busyRuleId !== null) return
+    setActionError('')
+    setBusyRuleId(automation.id)
+    try {
+      const currentRule = await fetchAutomationRule(automation.id)
+      openBuilder(currentRule)
+    } catch (editError) {
+      setActionError(editError.message)
+    } finally {
+      setBusyRuleId(null)
+    }
+  }
+
+  const handleVerifyAccount = async (account) => {
+    if (verifyingAccountId !== null) return
+    setActionError('')
+    setVerifyingAccountId(account.id)
+    try {
+      const result = await verifyInstagramAccount(account.igUserId)
+      if (!result.verified) {
+        setActionError(result.message || `@${account.username} could not be verified.`)
+        return
+      }
+      setSuccessMessage(`@${account.username} verified with Instagram.`)
+    } catch (verifyError) {
+      setActionError(verifyError.message)
+    } finally {
+      setVerifyingAccountId(null)
+    }
+  }
+
+  const handleDeliverySearchChange = useCallback((value) => {
+    setDeliverySearchInput(value)
+    setDeliveryPage(0)
+  }, [])
+
+  const handleDeliveryStatusChange = useCallback((value) => {
+    setDeliveryStatus(value)
+    setDeliveryPage(0)
+  }, [])
+
+  const handleDeliveryAccountChange = useCallback((value) => {
+    setDeliveryAccountId(value)
+    setDeliveryPage(0)
+  }, [])
+
+  const handleDeliveryPageChange = useCallback((page) => {
+    setDeliveryPage(page)
+  }, [])
+
+  const retryDeliveryHistory = useCallback(() => {
+    setDeliveryRetry((attempt) => attempt + 1)
+  }, [])
 
   const handleSaveTemplate = (template) => {
     const savedTemplate = {
@@ -547,11 +695,13 @@ export function DashboardPage({ initialScreen = 'overview' }) {
       case 'automations':
         return (
           <AutomationListScreen
-            automations={workspace.automations}
+            automations={automations}
+            isLoading={isLoadingAutomations}
             onCreate={() => openBuilder()}
-            onEdit={openBuilder}
+            onEdit={handleEditAutomation}
             onDelete={handleDeleteAutomation}
             onToggle={handleToggleAutomation}
+            busyRuleId={busyRuleId}
           />
         )
       case 'builder':
@@ -559,10 +709,19 @@ export function DashboardPage({ initialScreen = 'overview' }) {
           <AutomationBuilderScreen
             key={editingAutomation?.id || 'new-automation'}
             automation={editingAutomation}
+            accounts={accounts}
             templates={workspace.templates}
             onSave={handleSaveAutomation}
             onCancel={() => navigate('automations')}
             onCreateTemplate={startNewTemplate}
+            onDelete={async (automation) => {
+              const deleted = await handleDeleteAutomation(automation)
+              if (deleted) {
+                setEditingAutomation(null)
+                navigate('automations')
+                setSuccessMessage('Automation deleted.')
+              }
+            }}
             initialMessage={builderInitialMessage}
           />
         )
@@ -580,6 +739,8 @@ export function DashboardPage({ initialScreen = 'overview' }) {
           <AccountsScreen
             accounts={accounts}
             onDisconnect={handleDisconnectAccount}
+            onVerify={handleVerifyAccount}
+            verifyingAccountId={verifyingAccountId}
           />
         )
       case 'content':
@@ -590,13 +751,31 @@ export function DashboardPage({ initialScreen = 'overview' }) {
           />
         )
       case 'activity':
-        return <ActivityLogsScreen activity={workspace.activity} />
+        return (
+          <ActivityLogsScreen
+            deliveries={deliveryHistory.content}
+            totalElements={deliveryHistory.totalElements}
+            page={deliveryPage}
+            totalPages={deliveryHistory.totalPages}
+            search={deliverySearchInput}
+            status={deliveryStatus}
+            accountId={deliveryAccountId}
+            accounts={accounts}
+            isLoading={isLoadingDeliveries}
+            error={deliveryError}
+            onSearchChange={handleDeliverySearchChange}
+            onStatusChange={handleDeliveryStatusChange}
+            onAccountChange={handleDeliveryAccountChange}
+            onPageChange={handleDeliveryPageChange}
+            onRetry={retryDeliveryHistory}
+          />
+        )
       default:
         return (
           <OverviewScreen
             user={user}
             accounts={accounts}
-            automations={workspace.automations}
+            summary={summary}
             onDisconnectAccount={handleDisconnectAccount}
             onNavigate={navigate}
           />

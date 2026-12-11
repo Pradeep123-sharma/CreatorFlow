@@ -12,6 +12,8 @@ import {
   Edit3,
   FileText,
   Image,
+  MessageCircle,
+  MessageSquare,
   Plus,
   Play,
   Search,
@@ -143,13 +145,26 @@ function AccountList({ accounts, onDisconnect }) {
 export function OverviewScreen({
   user,
   accounts,
-  automations,
+  summary,
   onDisconnectAccount,
   onNavigate,
 }) {
-  const activeCount = automations.filter(
-    (automation) => automation.active,
-  ).length
+  const recentDeliveries = summary?.recentDeliveries || []
+  const metrics = [
+    ['Connected accounts', summary?.connectedAccountsCount, Users, 'green'],
+    ['Total automations', summary?.totalRulesCount, Zap, 'violet'],
+    ['Active automations', summary?.activeRulesCount, Activity, 'amber'],
+    ['Webhook events', summary?.totalWebhookEventsCount, MessageCircle, 'green'],
+    ['Processed events', summary?.processedWebhookEventsCount, Check, 'violet'],
+    ['Skipped events', summary?.skippedWebhookEventsCount, Clock3, 'amber'],
+    ['Failed events', summary?.failedWebhookEventsCount, AlertCircle, 'amber'],
+    ['Pending events', summary?.pendingWebhookEventsCount, Clock3, 'green'],
+    ['Accepted replies', summary?.acceptedRepliesCount, MessageSquare, 'violet'],
+    ['Failed deliveries', summary?.failedDeliveriesCount, AlertCircle, 'amber'],
+    ['Unknown deliveries', summary?.unknownDeliveriesCount, AlertCircle, 'amber'],
+    ['Skipped deliveries', summary?.skippedDeliveriesCount, Clock3, 'green'],
+    ['Pending deliveries', summary?.pendingDeliveriesCount, Clock3, 'violet'],
+  ]
 
   return (
     <div className="space-y-7">
@@ -166,28 +181,17 @@ export function OverviewScreen({
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <MetricCard
-          label="Connected accounts"
-          value={accounts.length}
-          note="Instagram Creator & Business"
-          icon={Users}
-          tone="green"
-        />
-        <MetricCard
-          label="Total automations"
-          value={automations.length}
-          note="Saved in this browser"
-          icon={Zap}
-          tone="violet"
-        />
-        <MetricCard
-          label="Active automations"
-          value={activeCount}
-          note="Configured as active"
-          icon={Activity}
-          tone="amber"
-        />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {metrics.map(([label, value, icon, tone]) => (
+          <MetricCard
+            key={label}
+            label={label}
+            value={value ?? 0}
+            note="Live backend data"
+            icon={icon}
+            tone={tone}
+          />
+        ))}
       </div>
 
       <Panel
@@ -208,24 +212,47 @@ export function OverviewScreen({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel
-          title="Automation activity"
-          description="Your recent delivery activity will appear here."
-        >
-          <div className="flex items-center justify-between rounded-xl bg-[#FAF9F6] p-4">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-zinc-600">
-                <Activity className="h-4 w-4" />
-              </span>
-              <p className="text-sm text-zinc-600">No activity recorded yet</p>
-            </div>
+          title="Recent deliveries"
+          description="The latest delivery records returned by your dashboard API."
+          action={
             <InlineLink onClick={() => onNavigate('activity')}>
-              View logs
+              View activity
             </InlineLink>
-          </div>
+          }
+        >
+          {recentDeliveries.length === 0 ? (
+            <div className="rounded-xl bg-[#FAF9F6] p-4 text-sm text-zinc-600">
+              No delivery records have been returned yet.
+            </div>
+          ) : (
+            <ul className="divide-y divide-zinc-100">
+              {recentDeliveries.slice(0, 5).map((delivery) => (
+                <li
+                  key={delivery.id}
+                  className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-zinc-900">
+                      {delivery.automationRuleName || 'Private reply'}
+                    </p>
+                    <p className="mt-1 truncate text-xs text-zinc-500">
+                      @{delivery.instagramUsername || 'Instagram'} ·{' '}
+                      {delivery.commenterUsername
+                        ? `@${delivery.commenterUsername}`
+                        : delivery.commentText || 'Comment'}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-zinc-100 px-2.5 py-1 text-[10px] font-semibold text-zinc-700">
+                    {delivery.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
         <Panel
           title="A good place to start"
-          description="Create a keyword-triggered reply and choose where it applies."
+          description="Create a supported comment keyword rule for a connected account."
         >
           <div className="flex items-center justify-between gap-4 rounded-xl bg-[#FAF9F6] p-4">
             <div>
@@ -233,7 +260,7 @@ export function OverviewScreen({
                 Set up your first automation
               </p>
               <p className="mt-1 text-xs text-zinc-500">
-                Posts, stories, keywords, and a message template.
+                One keyword, an optional post ID, and a private reply.
               </p>
             </div>
             <button
@@ -256,7 +283,12 @@ export function OverviewScreen({
   )
 }
 
-export function AccountsScreen({ accounts, onDisconnect }) {
+export function AccountsScreen({
+  accounts,
+  onDisconnect,
+  onVerify,
+  verifyingAccountId,
+}) {
   return (
     <div className="space-y-7">
       <PageHeading
@@ -322,14 +354,27 @@ export function AccountsScreen({ accounts, onDisconnect }) {
                       account.tokenExpired,
                     )}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => onDisconnect(account)}
-                    className="inline-flex items-center gap-2 rounded-full border border-zinc-300 px-3.5 py-2 text-xs font-semibold text-zinc-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-800"
-                  >
-                    <Unplug className="h-3.5 w-3.5" />
-                    Disconnect
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onVerify(account)}
+                      disabled={String(verifyingAccountId) === String(account.id)}
+                      className="inline-flex items-center gap-2 rounded-full border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {String(verifyingAccountId) === String(account.id)
+                        ? 'Verifying…'
+                        : 'Verify'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDisconnect(account)}
+                      className="inline-flex items-center gap-2 rounded-full border border-zinc-300 px-3.5 py-2 text-xs font-semibold text-zinc-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-800"
+                    >
+                      <Unplug className="h-3.5 w-3.5" />
+                      Disconnect
+                    </button>
+                  </div>
                 </div>
               </Panel>
             ))}
@@ -400,10 +445,18 @@ export function ContentPickerScreen({ selectedIds, onToggleSelection }) {
       <PageHeading
         eyebrow="Content picker"
         title="Choose your content"
-        description="Select the Reels and Posts you want to use. You can choose more than one."
+        description="Preview the existing Reels and Posts selection interface."
       />
 
       <Panel>
+        <p
+          role="status"
+          className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950"
+        >
+          This picker currently uses sample content. The backend does not expose
+          a media-list endpoint, so these selections are not saved to Instagram
+          automations.
+        </p>
         <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-sm font-bold text-zinc-900">
@@ -1008,59 +1061,153 @@ export function MessageTemplatesScreen({
   )
 }
 
-export function ActivityLogsScreen({ activity }) {
+export function ActivityLogsScreen({
+  deliveries,
+  totalElements,
+  page,
+  totalPages,
+  search,
+  status,
+  accountId,
+  accounts,
+  isLoading,
+  error,
+  onSearchChange,
+  onStatusChange,
+  onAccountChange,
+  onPageChange,
+  onRetry,
+}) {
   return (
     <div className="space-y-7">
       <PageHeading
         eyebrow="Delivery history"
         title="Activity logs"
-        description="Review trigger matches and message delivery outcomes."
+        description="Search and filter the paginated delivery records from your workspace."
       />
       <Panel
-        title="Recent activity"
-        description="Trigger events, matched keywords, delivery status, timestamps, and any available error details."
+        title={`${totalElements} delivery records`}
+        description="Use filters to find deliveries by status, connected account, or comment text."
       >
-        {activity.length === 0 ? (
+        <div className="mb-5 grid gap-3 md:grid-cols-[minmax(220px,1fr)_180px_220px]">
+          <label
+            htmlFor="delivery-search"
+            className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-500 focus-within:border-emerald-700"
+          >
+            <Search className="h-4 w-4" />
+            <input
+              id="delivery-search"
+              type="search"
+              maxLength={100}
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search comments or usernames"
+              className="w-full bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400"
+            />
+          </label>
+          <label className="sr-only" htmlFor="delivery-status">
+            Filter by delivery status
+          </label>
+          <select
+            id="delivery-status"
+            value={status}
+            onChange={(event) => onStatusChange(event.target.value)}
+            className="rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-700 outline-none focus:border-emerald-700"
+          >
+            <option value="">All statuses</option>
+            {['PENDING', 'PROCESSING', 'SENT', 'FAILED', 'SKIPPED', 'UNKNOWN'].map(
+              (deliveryStatus) => (
+                <option key={deliveryStatus} value={deliveryStatus}>
+                  {deliveryStatus}
+                </option>
+              ),
+            )}
+          </select>
+          <label className="sr-only" htmlFor="delivery-account">
+            Filter by Instagram account
+          </label>
+          <select
+            id="delivery-account"
+            value={accountId}
+            onChange={(event) => onAccountChange(event.target.value)}
+            className="rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-700 outline-none focus:border-emerald-700"
+          >
+            <option value="">All Instagram accounts</option>
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                @{account.username}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {error ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800"
+          >
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-3 font-semibold underline underline-offset-4"
+            >
+              Try again
+            </button>
+          </div>
+        ) : isLoading ? (
+          <div role="status" className="space-y-3 py-5">
+            <p className="text-sm text-zinc-500">Loading delivery history…</p>
+            <div className="h-12 animate-pulse rounded-xl bg-zinc-100" />
+            <div className="h-12 animate-pulse rounded-xl bg-zinc-100" />
+          </div>
+        ) : deliveries.length === 0 ? (
           <EmptyState
-            title="No activity to show"
-            description="Trigger and delivery logs will appear here when the backend automation service is available."
+            title="No matching deliveries"
+            description="No records match the selected filters. Try clearing the search or status filter."
             icon={Activity}
           />
         ) : (
           <div className="overflow-x-auto rounded-xl border border-zinc-200">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="bg-[#FAF9F6] text-xs font-semibold uppercase tracking-wide text-zinc-500">
                 <tr>
-                  <th className="px-4 py-3">Trigger received</th>
-                  <th className="px-4 py-3">Trigger type</th>
-                  <th className="px-4 py-3">Keyword</th>
+                  <th className="px-4 py-3">Automation</th>
+                  <th className="px-4 py-3">Instagram account</th>
+                  <th className="px-4 py-3">Commenter</th>
+                  <th className="px-4 py-3">Comment</th>
                   <th className="px-4 py-3">Delivery</th>
-                  <th className="px-4 py-3">Timestamp</th>
-                  <th className="px-4 py-3">Details</th>
+                  <th className="px-4 py-3">Updated</th>
+                  <th className="px-4 py-3">Error</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 bg-white">
-                {activity.map((entry) => (
+                {deliveries.map((entry) => (
                   <tr key={entry.id}>
                     <td className="px-4 py-4 text-zinc-700">
-                      {entry.triggerReceived}
+                      {entry.automationRuleName || 'Private reply'}
                     </td>
                     <td className="px-4 py-4 text-zinc-600">
-                      {entry.triggerType}
+                      @{entry.instagramUsername || '—'}
                     </td>
                     <td className="px-4 py-4 text-zinc-600">
-                      {entry.keyword || '—'}
+                      {entry.commenterUsername
+                        ? `@${entry.commenterUsername}`
+                        : '—'}
+                    </td>
+                    <td className="px-4 py-4 text-zinc-600">
+                      {entry.commentText || '—'}
                     </td>
                     <td className="px-4 py-4">
-                      <StatusBadge active={entry.deliveryStatus === 'Delivered'}>
-                        {entry.deliveryStatus}
+                      <StatusBadge active={entry.status === 'SENT'}>
+                        {entry.status}
                       </StatusBadge>
                     </td>
                     <td className="px-4 py-4 text-zinc-600">
-                      {formatDate(entry.timestamp)}
+                      {formatDate(entry.updatedAt || entry.createdAt)}
                     </td>
                     <td className="px-4 py-4 text-zinc-500">
-                      {entry.errorDetails || '—'}
+                      {entry.errorCode || '—'}
                     </td>
                   </tr>
                 ))}
@@ -1068,11 +1215,40 @@ export function ActivityLogsScreen({ activity }) {
             </table>
           </div>
         )}
+        {!error && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-zinc-500">
+              Showing {deliveries.length} of {totalElements}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onPageChange(page - 1)}
+                disabled={isLoading || page <= 0}
+                className="rounded-full border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Previous
+              </button>
+              <span className="min-w-20 text-center text-xs text-zinc-500">
+                Page {totalPages > 0 ? page + 1 : 0} of {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => onPageChange(page + 1)}
+                disabled={isLoading || page + 1 >= totalPages}
+                className="rounded-full border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </Panel>
       <p className="flex items-start gap-2 text-xs leading-5 text-zinc-500">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-        Message delivery logs are not generated by this frontend. They require
-        server-side automation and Instagram webhook integration.
+        Delivery history is loaded from the backend's paginated
+        <code className="rounded bg-white px-1">/api/deliveries</code> endpoint.
+        Full raw webhook event history is not included in this response.
       </p>
     </div>
   )

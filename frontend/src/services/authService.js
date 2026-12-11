@@ -26,11 +26,11 @@ export async function registerAccount(email, password, csrf) {
 
 export async function signIn(email, password, csrf) {
   const formData = new URLSearchParams({
-    username: email,
+    username: email.trim().toLowerCase(),
     password,
     [csrf.parameterName]: csrf.token,
   })
-  const result = await fetchJson('/api/auth/login', {
+  const result = await fetchJson('/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: formData,
