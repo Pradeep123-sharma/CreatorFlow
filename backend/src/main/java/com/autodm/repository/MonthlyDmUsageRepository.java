@@ -1,0 +1,64 @@
+package com.autodm.repository;
+
+import com.autodm.entity.MonthlyDmUsage;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface MonthlyDmUsageRepository extends JpaRepository<MonthlyDmUsage, Long> {
+
+    List<MonthlyDmUsage> findAllByUserIdAndUsageMonth(Long userId, String usageMonth);
+
+    Optional<MonthlyDmUsage> findByInstagramAccountIdAndUsageMonth(Long instagramAccountId, String usageMonth);
+
+    @Query("""
+            SELECT COALESCE(SUM(u.sentCount), 0)
+            FROM MonthlyDmUsage u
+            WHERE u.userId = :userId
+              AND u.usageMonth = :usageMonth
+            """)
+    long sumSentCountByUserIdAndUsageMonth(
+            @Param("userId") Long userId,
+            @Param("usageMonth") String usageMonth
+    );
+
+    @Query(value = """
+            SELECT d.user_id
+            FROM message_deliveries d
+            WHERE d.id = :deliveryId
+            """, nativeQuery = true)
+    Optional<Long> findUserIdByDeliveryId(@Param("deliveryId") Long deliveryId);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO monthly_dm_usage (user_id, instagram_account_id, usage_month, sent_count)
+            SELECT d.user_id, d.instagram_account_id, :usageMonth, 1
+            FROM message_deliveries d
+            WHERE d.id = :deliveryId
+              AND d.user_id IS NOT NULL
+              AND d.instagram_account_id IS NOT NULL
+            ON DUPLICATE KEY UPDATE
+                sent_count = monthly_dm_usage.sent_count + 1
+            """, nativeQuery = true)
+    int incrementForDelivery(
+            @Param("deliveryId") Long deliveryId,
+            @Param("usageMonth") String usageMonth
+    );
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO monthly_dm_usage (user_id, instagram_account_id, usage_month, sent_count)
+            VALUES (:userId, :instagramAccountId, :usageMonth, 1)
+            ON DUPLICATE KEY UPDATE
+                sent_count = monthly_dm_usage.sent_count + 1
+            """, nativeQuery = true)
+    int incrementForAccount(
+            @Param("userId") Long userId,
+            @Param("instagramAccountId") Long instagramAccountId,
+            @Param("usageMonth") String usageMonth
+    );
+}
