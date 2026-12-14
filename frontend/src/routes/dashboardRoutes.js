@@ -1,7 +1,6 @@
 const dashboardSegments = {
   overview: '',
   automations: 'automation',
-  content: 'content',
   accounts: 'accounts',
   builder: 'automation-builder',
   templates: 'templates',

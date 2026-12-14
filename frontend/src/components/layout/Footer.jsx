@@ -46,14 +46,14 @@ export function Footer() {
             official Instagram API.
           </p>
           <div className="flex items-center gap-5">
-            <a href="#faq" className="hover:text-zinc-900 transition-colors">
+            <a href="/privacy" className="hover:text-zinc-900 transition-colors">
               Privacy
             </a>
-            <a href="#faq" className="hover:text-zinc-900 transition-colors">
+            <a href="/terms" className="hover:text-zinc-900 transition-colors">
               Terms
             </a>
-            <a href="#faq" className="hover:text-zinc-900 transition-colors">
-              Meta Compliance
+            <a href="/data-removal" className="hover:text-zinc-900 transition-colors">
+              Data Removal
             </a>
           </div>
         </div>

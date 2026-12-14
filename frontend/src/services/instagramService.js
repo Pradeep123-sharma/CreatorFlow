@@ -1,15 +1,12 @@
-import { getCsrfToken } from './authService'
-import { fetchJson } from './http'
+import { fetchJson, fetchJsonWithCsrf } from './http'
 
 export async function fetchInstagramStatus() {
   return fetchJson('/api/instagram/status')
 }
 
 export async function disconnectInstagramAccount(accountId) {
-  const csrf = await getCsrfToken()
-  await fetchJson(`/api/instagram/accounts/${accountId}`, {
+  await fetchJsonWithCsrf(`/api/instagram/accounts/${encodeURIComponent(accountId)}`, {
     method: 'DELETE',
-    headers: { [csrf.headerName]: csrf.token },
   })
 }
 

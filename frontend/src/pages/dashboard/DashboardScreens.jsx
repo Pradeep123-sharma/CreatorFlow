@@ -1,21 +1,15 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   Activity,
-  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Camera,
-  Check,
   CheckCircle2,
-  Clapperboard,
-  Clock3,
   Edit3,
   FileText,
-  Image,
-  MessageCircle,
   MessageSquare,
   Plus,
-  Play,
+  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
@@ -26,7 +20,6 @@ import {
 import {
   CreateAction,
   EmptyState,
-  InlineLink,
   PageHeading,
   Panel,
   PrimaryButton,
@@ -35,6 +28,8 @@ import {
   TableEmptyRow,
   Toggle,
 } from '../../components/dashboard/DashboardPrimitives'
+import { LiveActivityFeed } from '../../components/dashboard/LiveActivityFeed'
+import { getMonthlyUsage } from '../../services/usageService'
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   year: 'numeric',
@@ -55,6 +50,18 @@ function formatTokenExpiry(value, expired) {
   return Number.isNaN(date.getTime())
     ? 'Expiry unavailable'
     : `Expires ${formatDate(value)}`
+}
+
+function getTokenState(value, expired) {
+  if (expired) return { type: 'expired', label: 'Expired', tone: 'bg-red-50 text-red-800 border-red-200' }
+  if (!value) return { type: 'unknown', label: 'Status unavailable', tone: 'bg-zinc-100 text-zinc-700 border-zinc-200' }
+  const expiresAt = new Date(value)
+  if (Number.isNaN(expiresAt.getTime())) {
+    return { type: 'unknown', label: 'Status unavailable', tone: 'bg-zinc-100 text-zinc-700 border-zinc-200' }
+  }
+  const days = (expiresAt.getTime() - Date.now()) / 86400000
+  if (days <= 7) return { type: 'expiring', label: 'Expiring soon', tone: 'bg-amber-50 text-amber-900 border-amber-200' }
+  return { type: 'valid', label: 'Connected', tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
 }
 
 function MetricCard({ label, value, note, icon: Icon, tone }) {
@@ -84,86 +91,22 @@ function MetricCard({ label, value, note, icon: Icon, tone }) {
   )
 }
 
-function AccountList({ accounts, onDisconnect }) {
-  if (accounts.length === 0) {
-    return (
-      <EmptyState
-        title="Connect your Instagram"
-        description="Connect a Creator or Business account to get your studio ready for automation."
-        icon={Camera}
-      >
-        <a
-          href="/api/instagram/connect"
-          className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800"
-        >
-          <Plus className="h-4 w-4" />
-          Connect account
-        </a>
-      </EmptyState>
-    )
-  }
-
-  return (
-    <ul className="divide-y divide-zinc-100">
-      {accounts.map((account) => (
-        <li
-          key={account.id}
-          className="flex flex-col gap-4 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-100 via-rose-100 to-amber-100 text-fuchsia-800">
-              <Camera className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-zinc-900">
-                @{account.username}
-              </p>
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
-                {account.tokenExpired ? (
-                  <AlertCircle className="h-3.5 w-3.5 text-amber-700" />
-                ) : (
-                  <Clock3 className="h-3.5 w-3.5" />
-                )}
-                {formatTokenExpiry(account.tokenExpiresAt, account.tokenExpired)}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onDisconnect(account)}
-            className="inline-flex items-center gap-2 self-start rounded-full border border-zinc-300 px-3.5 py-2 text-xs font-semibold text-zinc-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-800 sm:self-auto"
-          >
-            <Unplug className="h-3.5 w-3.5" />
-            Disconnect
-          </button>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-export function OverviewScreen({
-  user,
-  accounts,
-  summary,
-  onDisconnectAccount,
-  onNavigate,
-}) {
-  const recentDeliveries = summary?.recentDeliveries || []
+export function OverviewScreen({ user, accounts, summary, onNavigate }) {
+  const [liveUsage, setLiveUsage] = useState(null)
+  const onUsageUpdate = useCallback((usage) => setLiveUsage(usage), [])
+  const liveUsageMatchesAccounts =
+    liveUsage?.currentMonth === summary?.currentMonth &&
+    liveUsage?.monthlyDmUsageByAccount?.length === accounts.length &&
+    accounts.every((account) => liveUsage.monthlyDmUsageByAccount
+      .some((usageByAccount) => usageByAccount.instagramAccountId === account.id))
+  const usage = (liveUsageMatchesAccounts ? liveUsage : null) || getMonthlyUsage(summary) || {}
+  const monthlyDmCount = Number(usage.monthlyDmCount) || 0
+  const accountUsage = usage.monthlyDmUsageByAccount || []
   const metrics = [
-    ['Connected accounts', summary?.connectedAccountsCount, Users, 'green'],
     ['Total automations', summary?.totalRulesCount, Zap, 'violet'],
     ['Active automations', summary?.activeRulesCount, Activity, 'amber'],
-    ['Webhook events', summary?.totalWebhookEventsCount, MessageCircle, 'green'],
-    ['Processed events', summary?.processedWebhookEventsCount, Check, 'violet'],
-    ['Skipped events', summary?.skippedWebhookEventsCount, Clock3, 'amber'],
-    ['Failed events', summary?.failedWebhookEventsCount, AlertCircle, 'amber'],
-    ['Pending events', summary?.pendingWebhookEventsCount, Clock3, 'green'],
-    ['Accepted replies', summary?.acceptedRepliesCount, MessageSquare, 'violet'],
-    ['Failed deliveries', summary?.failedDeliveriesCount, AlertCircle, 'amber'],
-    ['Unknown deliveries', summary?.unknownDeliveriesCount, AlertCircle, 'amber'],
-    ['Skipped deliveries', summary?.skippedDeliveriesCount, Clock3, 'green'],
-    ['Pending deliveries', summary?.pendingDeliveriesCount, Clock3, 'violet'],
+    ['Connected Instagram accounts', accounts.length, Users, 'green'],
+    ['Successful DMs', summary?.acceptedRepliesCount, MessageSquare, 'violet'],
   ]
 
   return (
@@ -171,9 +114,7 @@ export function OverviewScreen({
       <PageHeading
         eyebrow="Your workspace"
         title="Good to see you"
-        description={`Your Instagram studio at a glance${
-          user?.email ? `, ${user.email}` : ''
-        }.`}
+        description={`Your Instagram studio at a glance${user?.email ? `, ${user.email}` : ''}.`}
         action={
           <CreateAction onClick={() => onNavigate('builder')}>
             New automation
@@ -195,61 +136,54 @@ export function OverviewScreen({
       </div>
 
       <Panel
-        title="Connected accounts"
-        description="Instagram profiles linked to your workspace."
-        action={
-          <a
-            href="/api/instagram/connect"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add account
-          </a>
-        }
+        title="Monthly DM usage"
+        description={usage.currentMonth || 'Current month'}
+        className="p-4 sm:p-5"
       >
-        <AccountList accounts={accounts} onDisconnect={onDisconnectAccount} />
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-2xl font-semibold text-zinc-950">
+            {monthlyDmCount.toLocaleString()}
+            <span className="ml-2 text-sm font-medium text-zinc-500">successful DMs</span>
+          </p>
+          <p className="text-[11px] text-zinc-500">
+            Account share · monthly quota not provided by the API
+          </p>
+        </div>
+        {accountUsage.length > 0 && (
+          <ul className="mt-4 space-y-3">
+            {accountUsage.map((account) => {
+              const count = Number(account.sentCount) || 0
+              const share = monthlyDmCount > 0
+                ? Math.min(100, Math.round((count / monthlyDmCount) * 100))
+                : 0
+              return (
+                <li key={account.instagramAccountId}>
+                  <div className="mb-1 flex items-center justify-between gap-3 text-xs">
+                    <span className="truncate font-medium text-zinc-700">
+                      @{account.username || 'Instagram account'}
+                    </span>
+                    <span className="shrink-0 text-zinc-500">
+                      {count.toLocaleString()} · {share}%
+                    </span>
+                  </div>
+                  <div
+                    className="h-1.5 overflow-hidden rounded-full bg-zinc-100"
+                    aria-label={`${share}% of monthly successful DMs were sent by @${account.username || 'Instagram account'}`}
+                  >
+                    <div
+                      className="h-full rounded-full bg-emerald-700 transition-[width]"
+                      style={{ width: `${share}%` }}
+                    />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel
-          title="Recent deliveries"
-          description="The latest delivery records returned by your dashboard API."
-          action={
-            <InlineLink onClick={() => onNavigate('activity')}>
-              View activity
-            </InlineLink>
-          }
-        >
-          {recentDeliveries.length === 0 ? (
-            <div className="rounded-xl bg-[#FAF9F6] p-4 text-sm text-zinc-600">
-              No delivery records have been returned yet.
-            </div>
-          ) : (
-            <ul className="divide-y divide-zinc-100">
-              {recentDeliveries.slice(0, 5).map((delivery) => (
-                <li
-                  key={delivery.id}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-zinc-900">
-                      {delivery.automationRuleName || 'Private reply'}
-                    </p>
-                    <p className="mt-1 truncate text-xs text-zinc-500">
-                      @{delivery.instagramUsername || 'Instagram'} ·{' '}
-                      {delivery.commenterUsername
-                        ? `@${delivery.commenterUsername}`
-                        : delivery.commentText || 'Comment'}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-zinc-100 px-2.5 py-1 text-[10px] font-semibold text-zinc-700">
-                    {delivery.status}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
+        <LiveActivityFeed onUsageUpdate={onUsageUpdate} />
         <Panel
           title="A good place to start"
           description="Create a supported comment keyword rule for a connected account."
@@ -257,16 +191,16 @@ export function OverviewScreen({
           <div className="flex items-center justify-between gap-4 rounded-xl bg-[#FAF9F6] p-4">
             <div>
               <p className="text-sm font-semibold text-zinc-900">
-                Set up your first automation
+                Set up an automation
               </p>
               <p className="mt-1 text-xs text-zinc-500">
-                One keyword, an optional post ID, and a private reply.
+                Choose content, keywords, and your reply.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('builder')}
-              aria-label="Create your first automation"
+              aria-label="Create an automation"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700"
             >
               <ArrowRight className="h-4 w-4" />
@@ -343,9 +277,14 @@ export function AccountsScreen({
                       </p>
                     </div>
                   </div>
-                  <StatusBadge active={!account.tokenExpired}>
-                    {account.tokenExpired ? 'Reconnect needed' : 'Connected'}
-                  </StatusBadge>
+                  {(() => {
+                    const tokenState = getTokenState(account.tokenExpiresAt, account.tokenExpired)
+                    return (
+                      <span className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold ${tokenState.tone}`}>
+                        {tokenState.label}
+                      </span>
+                    )
+                  })()}
                 </div>
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-4">
                   <p className="text-xs text-zinc-500">
@@ -355,6 +294,15 @@ export function AccountsScreen({
                     )}
                   </p>
                   <div className="flex flex-wrap gap-2">
+                    {getTokenState(account.tokenExpiresAt, account.tokenExpired).type !== 'valid' && (
+                      <a
+                        href="/api/instagram/connect"
+                        className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Reconnect
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={() => onVerify(account)}
@@ -381,169 +329,6 @@ export function AccountsScreen({
           </div>
         </>
       )}
-    </div>
-  )
-}
-
-const mockContent = [
-  {
-    id: 'reel-studio-morning',
-    type: 'Reel',
-    title: 'A slow studio morning',
-    image:
-      'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: 'post-market-bowl',
-    type: 'Post',
-    title: 'Fresh from the market',
-    image:
-      'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: 'reel-golden-hour',
-    type: 'Reel',
-    title: 'Golden hour reset',
-    image:
-      'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: 'post-weekend-away',
-    type: 'Post',
-    title: 'A weekend away',
-    image:
-      'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: 'reel-everyday-style',
-    type: 'Reel',
-    title: 'Everyday style notes',
-    image:
-      'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: 'post-coffee-break',
-    type: 'Post',
-    title: 'The perfect coffee break',
-    image:
-      'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=80',
-  },
-]
-
-const contentFilters = ['All', 'Reels', 'Posts']
-
-export function ContentPickerScreen({ selectedIds, onToggleSelection }) {
-  const [filter, setFilter] = useState('All')
-  const filteredContent = mockContent.filter(
-    (content) =>
-      filter === 'All' ||
-      content.type.toLowerCase() === filter.slice(0, -1).toLowerCase(),
-  )
-
-  return (
-    <div className="space-y-7">
-      <PageHeading
-        eyebrow="Content picker"
-        title="Choose your content"
-        description="Preview the existing Reels and Posts selection interface."
-      />
-
-      <Panel>
-        <p
-          role="status"
-          className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950"
-        >
-          This picker currently uses sample content. The backend does not expose
-          a media-list endpoint, so these selections are not saved to Instagram
-          automations.
-        </p>
-        <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-sm font-bold text-zinc-900">
-              Your Instagram content
-            </h2>
-            <p className="mt-1 text-xs text-zinc-500" aria-live="polite">
-              {selectedIds.length} selected
-            </p>
-          </div>
-          <div className="flex gap-2" aria-label="Filter content">
-            {contentFilters.map((contentFilter) => (
-              <button
-                type="button"
-                key={contentFilter}
-                onClick={() => setFilter(contentFilter)}
-                aria-pressed={filter === contentFilter}
-                className={`rounded-full px-3.5 py-2 text-xs font-semibold transition ${
-                  filter === contentFilter
-                    ? 'bg-zinc-900 text-white'
-                    : 'border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
-                }`}
-              >
-                {contentFilter}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filteredContent.map((content) => {
-            const selected = selectedIds.includes(content.id)
-            const TypeIcon = content.type === 'Reel' ? Clapperboard : Image
-
-            return (
-              <article
-                key={content.id}
-                className={`overflow-hidden rounded-2xl border bg-white transition ${
-                  selected
-                    ? 'border-emerald-600 ring-2 ring-emerald-600/20'
-                    : 'border-zinc-200 hover:border-zinc-300'
-                }`}
-              >
-                <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-emerald-100 via-amber-50 to-rose-100">
-                  <img
-                    src={content.image}
-                    alt={content.title}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition duration-300 hover:scale-105"
-                  />
-                  <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-800 shadow-sm">
-                    <TypeIcon className="h-3.5 w-3.5" />
-                    {content.type}
-                  </span>
-                  {content.type === 'Reel' && (
-                    <span className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white">
-                      <Play className="h-4 w-4 fill-current" />
-                    </span>
-                  )}
-                  {selected && (
-                    <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-700 text-white shadow-sm">
-                      <Check className="h-4 w-4" />
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center justify-between gap-3 p-3.5">
-                  <h3 className="min-w-0 truncate text-sm font-semibold text-zinc-900">
-                    {content.title}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => onToggleSelection(content.id)}
-                    aria-pressed={selected}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-                      selected
-                        ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200'
-                        : 'bg-zinc-900 text-white hover:bg-zinc-700'
-                    }`}
-                  >
-                    {selected && <Check className="h-3.5 w-3.5" />}
-                    {selected ? 'Selected' : 'Select'}
-                  </button>
-                </div>
-              </article>
-            )
-          })}
-        </div>
-      </Panel>
     </div>
   )
 }
@@ -1083,8 +868,9 @@ export function ActivityLogsScreen({
       <PageHeading
         eyebrow="Delivery history"
         title="Activity logs"
-        description="Search and filter the paginated delivery records from your workspace."
+        description="Follow real-time automation events and inspect paginated DM delivery records."
       />
+      <LiveActivityFeed expanded />
       <Panel
         title={`${totalElements} delivery records`}
         description="Use filters to find deliveries by status, connected account, or comment text."
@@ -1168,52 +954,31 @@ export function ActivityLogsScreen({
             icon={Activity}
           />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-zinc-200">
-            <table className="w-full min-w-[900px] text-left text-sm">
-              <thead className="bg-[#FAF9F6] text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                <tr>
-                  <th className="px-4 py-3">Automation</th>
-                  <th className="px-4 py-3">Instagram account</th>
-                  <th className="px-4 py-3">Commenter</th>
-                  <th className="px-4 py-3">Comment</th>
-                  <th className="px-4 py-3">Delivery</th>
-                  <th className="px-4 py-3">Updated</th>
-                  <th className="px-4 py-3">Error</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 bg-white">
-                {deliveries.map((entry) => (
-                  <tr key={entry.id}>
-                    <td className="px-4 py-4 text-zinc-700">
-                      {entry.automationRuleName || 'Private reply'}
-                    </td>
-                    <td className="px-4 py-4 text-zinc-600">
-                      @{entry.instagramUsername || '—'}
-                    </td>
-                    <td className="px-4 py-4 text-zinc-600">
-                      {entry.commenterUsername
-                        ? `@${entry.commenterUsername}`
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-4 text-zinc-600">
-                      {entry.commentText || '—'}
-                    </td>
-                    <td className="px-4 py-4">
-                      <StatusBadge active={entry.status === 'SENT'}>
-                        {entry.status}
-                      </StatusBadge>
-                    </td>
-                    <td className="px-4 py-4 text-zinc-600">
-                      {formatDate(entry.updatedAt || entry.createdAt)}
-                    </td>
-                    <td className="px-4 py-4 text-zinc-500">
-                      {entry.errorCode || '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+            {deliveries.map((entry) => (
+              <li key={entry.id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold text-zinc-900">
+                    {entry.automationRuleName || 'Private reply'}
+                  </p>
+                  <p className="mt-1 break-words text-xs text-zinc-500">
+                    @{entry.instagramUsername || '—'} ·{' '}
+                    {entry.commenterUsername ? `@${entry.commenterUsername}` : 'Unknown commenter'}
+                  </p>
+                  <p className="mt-2 break-words text-sm leading-6 text-zinc-700">
+                    “{entry.commentText || 'No comment text'}”
+                  </p>
+                  <p className="mt-2 text-[11px] text-zinc-400">
+                    {formatDate(entry.updatedAt || entry.createdAt)}
+                  </p>
+                  {entry.errorCode && (
+                    <p className="mt-1 break-words text-xs text-red-700">Error: {entry.errorCode}</p>
+                  )}
+                </div>
+                <StatusBadge active={entry.status === 'SENT'}>{entry.status}</StatusBadge>
+              </li>
+            ))}
+          </ul>
         )}
         {!error && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">

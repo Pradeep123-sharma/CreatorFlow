@@ -1,22 +1,18 @@
 import { useMemo, useState } from 'react'
 import {
-  AlertCircle,
   AtSign,
   CheckCircle2,
-  Clapperboard,
   Clock3,
   Edit3,
-  Image,
-  Link2,
   MessageCircle,
   MessageSquareText,
   Plus,
   Search,
-  Send,
   Trash2,
   WandSparkles,
 } from 'lucide-react'
 import { InstagramPhonePreview } from '../../components/InstagramPhonePreview'
+import { InstagramContentPicker } from '../../components/dashboard/InstagramContentPicker'
 import {
   CreateAction,
   EmptyState,
@@ -31,53 +27,72 @@ import {
 const fieldClass =
   'w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10 disabled:cursor-not-allowed disabled:bg-zinc-50'
 
-const targets = [
-  {
-    id: 'specific-post',
-    label: 'Specific post',
-    description: 'Match comments on one post or Reel.',
-    icon: Image,
-  },
-  {
-    id: 'any-post',
-    label: 'Any post',
-    description: 'Match comments across posts and Reels.',
-    icon: Clapperboard,
-  },
-  {
-    id: 'story-reply',
-    label: 'Story reply',
-    description: 'A story reply trigger.',
-    icon: MessageCircle,
-  },
-  {
-    id: 'direct-message',
-    label: 'Direct message',
-    description: 'A new incoming message trigger.',
-    icon: Send,
-  },
-]
-
-const targetSupport = {
-  'story-reply': 'Story reply triggers are not supported by the current rules API.',
-  'direct-message':
-    'Direct-message triggers are not supported by the current rules API.',
-}
-
 function makeInitialForm(automation, accounts, initialMessage) {
   if (automation) {
+    const mediaIds = automation.mediaIds?.length
+      ? automation.mediaIds
+      : automation.mediaId
+        ? [automation.mediaId]
+        : []
+    const keywords = automation.keywords?.length
+      ? automation.keywords.map(({ keyword, matchType }) => ({
+          keyword: keyword || '',
+          matchType: matchType || automation.matchType || 'EXACT',
+        }))
+      : automation.keyword
+        ? [{
+            keyword: automation.keyword,
+            matchType: automation.matchType || 'EXACT',
+          }]
+        : [{ keyword: '', matchType: automation.matchType || 'EXACT' }]
+    const replyVariants = automation.replyVariants?.length
+      ? automation.replyVariants.map((variant, index) => ({
+          replyMessage: variant.replyMessage || '',
+          weight: variant.weight || 1,
+          position: Number.isInteger(variant.position) ? variant.position : index,
+          active: variant.active !== false,
+        }))
+      : automation.replyMessage
+        ? [{
+            replyMessage: automation.replyMessage,
+            weight: 1,
+            position: 0,
+            active: true,
+          }]
+        : []
     return {
       instagramAccountId: String(automation.instagramAccountId),
       name: automation.name || '',
-      target: automation.mediaId ? 'specific-post' : 'any-post',
-      mediaId: automation.mediaId || '',
-      keyword: automation.keyword || '',
+      mediaIds,
+      keywords,
       commentText: '',
       matchType: automation.matchType || 'EXACT',
-      publicReplies: [],
+      publicReplies: automation.publicReplies?.map((reply) => ({
+        replyMessage: reply.replyMessage || '',
+        position: reply.position,
+        active: reply.active !== false,
+      })) || [],
+      replyVariants,
       replyMessage: automation.replyMessage || '',
-      linkLabel: '',
-      linkUrl: '',
+      dmCard: automation.dmCard || null,
+      dmCardActive: automation.dmCard?.active !== false,
+      dmCardTemplateType: automation.dmCard?.templateType || 'GENERIC',
+      dmCardTitle: automation.dmCard?.title || '',
+      dmCardSubtitle: automation.dmCard?.subtitle || '',
+      dmCardImageUrl: automation.dmCard?.imageUrl || '',
+      dmCardDefaultActionUrl: automation.dmCard?.defaultActionUrl || '',
+      dmCardButtons: automation.dmCard?.buttons?.map((button, position) => ({
+        buttonType: button.buttonType || 'WEB_URL',
+        title: button.title || '',
+        url: button.url || '',
+        payload: button.payload || '',
+        position: Number.isInteger(button.position) ? button.position : position,
+      })) || [],
+      isLinkEnabled: Boolean(automation.dmCard),
+      followGateEnabled: Boolean(automation.followGateEnabled),
+      followGateMessage: automation.followGateMessage || '',
+      followGateFollowButtonTitle: automation.followGateFollowButtonTitle || 'Follow',
+      followGateDoneButtonTitle: automation.followGateDoneButtonTitle || 'I followed',
       active: Boolean(automation.active),
       priority: Number.isInteger(automation.priority) ? automation.priority : 100,
     }
@@ -86,37 +101,29 @@ function makeInitialForm(automation, accounts, initialMessage) {
   return {
     instagramAccountId: accounts[0] ? String(accounts[0].id) : '',
     name: '',
-    target: 'any-post',
-    mediaId: '',
-    keyword: '',
+    mediaIds: [],
+    keywords: [{ keyword: '', matchType: 'EXACT' }],
     commentText: '',
     matchType: 'EXACT',
     publicReplies: [],
+    replyVariants: [{ replyMessage: initialMessage || '', weight: 1, position: 0, active: true }],
     replyMessage: initialMessage || '',
-    linkLabel: '',
-    linkUrl: '',
+    dmCard: null,
+    dmCardActive: true,
+    dmCardTemplateType: 'GENERIC',
+    dmCardTitle: '',
+    dmCardSubtitle: '',
+    dmCardImageUrl: '',
+    dmCardDefaultActionUrl: '',
+    dmCardButtons: [],
+    isLinkEnabled: false,
+    followGateEnabled: false,
+    followGateMessage: 'Follow our Instagram account to unlock your exclusive guide!',
+    followGateFollowButtonTitle: 'Follow',
+    followGateDoneButtonTitle: 'I followed',
     active: true,
     priority: 100,
   }
-}
-
-function getUnsupportedReasons(form) {
-  const reasons = []
-  if (targetSupport[form.target]) reasons.push(targetSupport[form.target])
-  if (form.matchType === 'ANY_WORD') {
-    reasons.push('Any Word matching is not supported; choose Exact or Contains.')
-  }
-  if (form.publicReplies.length > 0) {
-    reasons.push(
-      'Public comment replies and reply rotation are not supported by the current backend.',
-    )
-  }
-  if (form.linkLabel.trim() || form.linkUrl.trim()) {
-    reasons.push(
-      'Separate link-button labels and URLs are not supported by the current backend.',
-    )
-  }
-  return reasons
 }
 
 function isValidHttpUrl(value) {
@@ -156,32 +163,69 @@ export function AutomationBuilderScreen({
   const [form, setForm] = useState(() =>
     makeInitialForm(automation, accounts, initialMessage),
   )
-  const [isLinkEnabled, setIsLinkEnabled] = useState(false)
   const [activeReplyIndex, setActiveReplyIndex] = useState(0)
   const [formError, setFormError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
-  const unsupportedReasons = getUnsupportedReasons(form)
   const account = accounts.find(
     (item) => String(item.id) === form.instagramAccountId,
   )
-  const isMediaIdValid = /^\d{1,100}$/.test(form.mediaId.trim())
-  const hasInvalidLink =
-    Boolean(form.linkUrl.trim()) && !isValidHttpUrl(form.linkUrl.trim())
+  const activeReplyVariants = form.replyVariants.filter(
+    (variant) => variant.active && variant.replyMessage.trim(),
+  )
+  const firstKeyword = form.keywords.find((item) => item.keyword.trim())
+  const hasInvalidCardImage = Boolean(form.dmCardImageUrl.trim()) &&
+    (!isValidHttpUrl(form.dmCardImageUrl.trim()) || form.dmCardImageUrl.length > 2048)
+  const hasInvalidDefaultAction = Boolean(form.dmCardDefaultActionUrl.trim()) &&
+    (!isValidHttpUrl(form.dmCardDefaultActionUrl.trim()) || form.dmCardDefaultActionUrl.length > 2048)
+  const hasInvalidLink = form.isLinkEnabled && (
+    form.dmCardButtons.length > 3 ||
+    form.dmCardButtons.some((button) => (
+      !button.title.trim() ||
+      button.title.trim().length > 20 ||
+      (button.buttonType === 'WEB_URL'
+        ? !button.url.trim() || button.url.length > 2048 || !isValidHttpUrl(button.url.trim())
+        : !button.payload.trim() || button.payload.length > 1000)
+    )) ||
+    (form.dmCardTemplateType === 'BUTTON' && form.dmCardButtons.length === 0) ||
+    (form.dmCardTemplateType === 'GENERIC' &&
+      form.dmCardDefaultActionUrl.trim() &&
+      (!isValidHttpUrl(form.dmCardDefaultActionUrl.trim()) || form.dmCardDefaultActionUrl.length > 2048))
+  )
   const canSave =
     Boolean(account) &&
     Boolean(form.name.trim()) &&
     form.name.trim().length <= 150 &&
-    Boolean(form.keyword.trim()) &&
-    form.keyword.trim().length <= 255 &&
-    Boolean(form.replyMessage.trim()) &&
-    form.replyMessage.trim().length <= 1000 &&
+    form.keywords.some((item) => item.keyword.trim()) &&
+    form.keywords.every((item) => item.keyword.trim().length <= 255) &&
+    form.keywords.length <= 20 &&
+    (activeReplyVariants.length > 0 ||
+      (form.isLinkEnabled && form.dmCardActive && form.dmCardTitle.trim())) &&
+    (!form.isLinkEnabled ||
+      (Boolean(form.dmCardTitle.trim()) &&
+        form.dmCardTitle.trim().length <= (form.dmCardTemplateType === 'BUTTON' ? 640 : 80))) &&
+    form.replyVariants.length <= 20 &&
+    form.replyVariants.every((variant) =>
+      Number.isInteger(Number(variant.weight)) &&
+      Number(variant.weight) > 0 &&
+      Number(variant.weight) <= 2147483647
+    ) &&
+    form.replyVariants.every((variant) => variant.replyMessage.length <= 1000) &&
+    form.publicReplies.length <= 5 &&
+    form.publicReplies.every((reply) => reply.replyMessage.length <= 1000) &&
+    form.mediaIds.length <= 50 &&
     Number.isInteger(Number(form.priority)) &&
     Number(form.priority) >= 0 &&
-    (form.target !== 'specific-post' || isMediaIdValid) &&
-    form.matchType !== 'ANY_WORD' &&
-    unsupportedReasons.length === 0 &&
+    (!form.isLinkEnabled ||
+      (form.dmCardTitle.trim().length <= (form.dmCardTemplateType === 'BUTTON' ? 640 : 80) &&
+        form.dmCardSubtitle.trim().length <= 80 &&
+        (form.dmCardTemplateType !== 'GENERIC' ||
+          (!hasInvalidCardImage && !hasInvalidDefaultAction)))) &&
     !hasInvalidLink &&
+    (!form.followGateEnabled ||
+      (form.followGateMessage.trim().length <= 640 &&
+        form.followGateFollowButtonTitle.trim().length <= 20 &&
+        form.followGateDoneButtonTitle.trim().length <= 20)) &&
     !isSaving
 
   const updateForm = (field, value) =>
@@ -190,7 +234,7 @@ export function AutomationBuilderScreen({
   const addPublicReply = () => {
     setForm((current) => ({
       ...current,
-      publicReplies: [...current.publicReplies, ''],
+      publicReplies: [...current.publicReplies, { replyMessage: '', active: true }],
     }))
     setActiveReplyIndex(form.publicReplies.length)
   }
@@ -199,7 +243,7 @@ export function AutomationBuilderScreen({
     setForm((current) => ({
       ...current,
       publicReplies: current.publicReplies.map((reply, replyIndex) =>
-        replyIndex === index ? value : reply,
+        replyIndex === index ? { ...reply, replyMessage: value } : reply,
       ),
     }))
   }
@@ -228,26 +272,60 @@ export function AutomationBuilderScreen({
       setFormError('Enter an automation name no longer than 150 characters.')
       return
     }
-    if (!form.keyword.trim() || form.keyword.trim().length > 255) {
-      setFormError('Enter one keyword or phrase, up to 255 characters.')
+    const keywords = form.keywords
+      .filter((item) => item.keyword.trim())
+      .map((item) => ({
+        keyword: item.keyword.trim(),
+        matchType: item.matchType,
+      }))
+    if (!keywords.length || keywords.some((item) => item.keyword.length > 255)) {
+      setFormError('Add at least one keyword or phrase, up to 255 characters each.')
       return
     }
-    if (!form.replyMessage.trim() || form.replyMessage.trim().length > 1000) {
-      setFormError('Enter a DM reply no longer than 1,000 characters.')
+    if (form.mediaIds.some((mediaId) => !/^[0-9]{1,100}$/.test(mediaId))) {
+      setFormError('One or more selected Instagram media IDs are invalid.')
       return
     }
-    if (form.target === 'specific-post' && !isMediaIdValid) {
-      setFormError('Enter the numeric Instagram media ID for the selected post.')
+    if (form.mediaIds.length > 50) {
+      setFormError('Select no more than 50 Instagram posts or Reels.')
+      return
+    }
+    if (form.replyVariants.length > 20 || form.publicReplies.length > 5) {
+      setFormError('A rule can include up to 20 DM replies and 5 public replies.')
+      return
+    }
+    if (form.replyVariants.some((variant) => (
+      variant.replyMessage.trim() && variant.replyMessage.trim().length > 1000
+    ))) {
+      setFormError('Each DM reply must be no longer than 1,000 characters.')
+      return
+    }
+    if (form.replyVariants.some((variant) => (
+      !Number.isInteger(Number(variant.weight)) ||
+      Number(variant.weight) <= 0 ||
+      Number(variant.weight) > 2147483647
+    ))) {
+      setFormError('Reply variant weights must be positive whole numbers.')
+      return
+    }
+    if (form.isLinkEnabled && !form.dmCardTitle.trim()) {
+      setFormError('Enter a title for the DM card or disable the card.')
+      return
+    }
+    if (form.isLinkEnabled && form.dmCardTemplateType === 'BUTTON' && form.dmCardButtons.length === 0) {
+      setFormError('A button-style DM card requires at least one button.')
       return
     }
     if (hasInvalidLink) {
-      setFormError('Enter a valid http:// or https:// destination URL.')
+      setFormError('Enter a valid https:// destination URL.')
       return
     }
-    if (unsupportedReasons.length) {
-      setFormError(
-        'Remove unsupported options before saving. They cannot be stored by the current backend.',
-      )
+    if (form.followGateEnabled && !form.followGateMessage.trim()) {
+      setFormError('Enter a follow gate message or disable Follow-to-Unlock.')
+      return
+    }
+    if (form.followGateEnabled && form.followGateMessage.trim().length > 640) {
+      setFormError('The follow gate message must be 640 characters or fewer.')
       return
     }
     if (!Number.isInteger(Number(form.priority)) || Number(form.priority) < 0) {
@@ -256,15 +334,66 @@ export function AutomationBuilderScreen({
     }
 
     setIsSaving(true)
+    const dmCard = form.isLinkEnabled
+      ? {
+          templateType: form.dmCardTemplateType,
+          title: form.dmCardTitle.trim(),
+          subtitle: form.dmCardTemplateType === 'GENERIC'
+            ? form.dmCardSubtitle.trim() || null
+            : null,
+          imageUrl: form.dmCardTemplateType === 'GENERIC'
+            ? form.dmCardImageUrl.trim() || null
+            : null,
+          defaultActionUrl: form.dmCardTemplateType === 'GENERIC'
+            ? form.dmCardDefaultActionUrl.trim() || null
+            : null,
+          active: form.dmCardActive,
+          buttons: form.dmCardButtons.map((button, position) => ({
+            buttonType: button.buttonType,
+            title: button.title.trim(),
+            url: button.buttonType === 'WEB_URL' ? button.url.trim() : null,
+            payload: button.buttonType === 'POSTBACK' ? button.payload.trim() : null,
+            position,
+          })),
+        }
+      : null
+    const publicReplies = form.publicReplies
+      .filter((reply) => reply.replyMessage.trim())
+      .map((reply, position) => ({
+        replyMessage: reply.replyMessage.trim(),
+        position,
+        active: reply.active !== false,
+      }))
+
     const saved = await onSave({
       instagramAccountId: Number(form.instagramAccountId),
       name: form.name.trim(),
-      keyword: form.keyword.trim(),
-      matchType: form.matchType,
-      mediaId: form.target === 'specific-post' ? form.mediaId.trim() : null,
-      replyMessage: form.replyMessage.trim(),
+      keyword: keywords[0].keyword,
+      matchType: keywords[0].matchType,
+      keywords,
+      mediaId: form.mediaIds.length === 1 ? form.mediaIds[0] : null,
+      mediaIds: form.mediaIds,
+      replyMessage: activeReplyVariants[0]?.replyMessage.trim() || null,
+      replyVariants: form.replyVariants
+        .filter((variant) => variant.replyMessage.trim())
+        .map((variant, position) => ({
+          replyMessage: variant.replyMessage.trim(),
+          weight: Number(variant.weight) || 1,
+          position,
+          active: variant.active !== false,
+        })),
+      publicReplies,
+      dmCard,
       active: form.active,
       priority: Number(form.priority),
+      followGateEnabled: form.followGateEnabled,
+      followGateMessage: form.followGateEnabled ? form.followGateMessage.trim() : null,
+      followGateFollowButtonTitle: form.followGateEnabled
+        ? form.followGateFollowButtonTitle.trim()
+        : null,
+      followGateDoneButtonTitle: form.followGateEnabled
+        ? form.followGateDoneButtonTitle.trim()
+        : null,
     })
     setIsSaving(false)
     if (!saved) setFormError('The automation could not be saved. Review the error above and try again.')
@@ -276,13 +405,13 @@ export function AutomationBuilderScreen({
     setIsDeleting(false)
   }
 
-  const previewReply = form.publicReplies[activeReplyIndex] || ''
+  const previewReply = form.publicReplies[activeReplyIndex]?.replyMessage || ''
   const previewHandle = account?.username || 'your_account'
 
   return (
     <div className="space-y-7">
       <PageHeading
-        eyebrow="Automation builder"
+        eyebrow="Automation builder · 7 steps"
         title={automation ? 'Edit automation' : 'Build an Auto-DM'}
         description="Configure a supported comment keyword rule and preview the private reply as you work."
         action={
@@ -311,7 +440,7 @@ export function AutomationBuilderScreen({
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
           <form onSubmit={handleSubmit} className="min-w-0 space-y-5">
             <Panel
-              title="Instagram account"
+              title="Step 1 · Instagram account"
               description="Choose the connected account this rule belongs to."
             >
               <Field
@@ -328,7 +457,11 @@ export function AutomationBuilderScreen({
                   value={form.instagramAccountId}
                   disabled={Boolean(automation)}
                   onChange={(event) =>
-                    updateForm('instagramAccountId', event.target.value)
+                    setForm((current) => ({
+                      ...current,
+                      instagramAccountId: event.target.value,
+                      mediaIds: [],
+                    }))
                   }
                   className={fieldClass}
                 >
@@ -356,95 +489,109 @@ export function AutomationBuilderScreen({
             </Panel>
 
             <Panel
-              title="Automation target"
-              description="Only comment keyword rules can currently be persisted by the backend."
+              title="Step 2 · Select trigger"
+              description="Comment keyword is the supported automation trigger. Story replies and direct-message triggers are not exposed by the current rules API."
             >
-              <div className="grid gap-2 sm:grid-cols-2">
-                {targets.map(({ id, label, description, icon: Icon }) => {
-                  const selected = form.target === id
-                  const supported = id === 'specific-post' || id === 'any-post'
-                  return (
-                    <button
-                      type="button"
-                      key={id}
-                      aria-pressed={selected}
-                      onClick={() => updateForm('target', id)}
-                      className={`rounded-xl border p-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-                        selected
-                          ? 'border-emerald-700 bg-emerald-50 ring-1 ring-emerald-700/20'
-                          : 'border-zinc-200 bg-white hover:border-zinc-300 hover:bg-zinc-50'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
-                        <Icon className="h-4 w-4 text-emerald-800" />
-                        {label}
-                        {!supported && (
-                          <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                            Not supported
-                          </span>
-                        )}
-                      </span>
-                      <span className="mt-1 block text-xs leading-5 text-zinc-500">
-                        {description}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-              {form.target === 'specific-post' && (
-                <div className="mt-4">
-                  <Field
-                    label="Instagram media ID"
-                    htmlFor="rule-media-id"
-                    hint="No media-list API is available. Enter the numeric media ID; mock content selections are not used here."
-                  >
-                    <input
-                      id="rule-media-id"
-                      inputMode="numeric"
-                      pattern="[0-9]{1,100}"
-                      maxLength={100}
-                      value={form.mediaId}
-                      onChange={(event) =>
-                        updateForm('mediaId', event.target.value)
-                      }
-                      placeholder="Numeric media ID"
-                      className={fieldClass}
-                      required
-                    />
-                  </Field>
+              <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                <MessageCircle className="h-5 w-5 shrink-0 text-emerald-800" />
+                <div>
+                  <p className="text-sm font-semibold text-emerald-950">
+                    Instagram comment
+                  </p>
+                  <p className="mt-0.5 text-xs text-emerald-800">
+                    Run when a comment matches one of your configured keywords.
+                  </p>
                 </div>
-              )}
+              </div>
             </Panel>
 
+            <InstagramContentPicker
+              key={form.instagramAccountId}
+              accountId={form.instagramAccountId}
+              selectedIds={form.mediaIds}
+              onToggleSelection={(mediaId) => {
+                setForm((current) => ({
+                  ...current,
+                  mediaIds: current.mediaIds.includes(mediaId)
+                    ? current.mediaIds.filter((id) => id !== mediaId)
+                    : [...current.mediaIds, mediaId],
+                }))
+              }}
+            />
+
             <Panel
-              title="Keyword configuration"
-              description="The current API accepts one keyword and Exact or Contains matching."
+              title="Step 4 · Configure keywords"
+              description="Configure up to 20 keywords. Each can use Exact or Contains matching."
+              action={
+                <button
+                  type="button"
+                  disabled={form.keywords.length >= 20}
+                  onClick={() => setForm((current) => ({
+                    ...current,
+                    keywords: [...current.keywords, { keyword: '', matchType: 'EXACT' }],
+                  }))}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add keyword
+                </button>
+              }
             >
-              <Field
-                label="Keyword or phrase"
-                htmlFor="rule-keyword"
-                hint="Use one keyword or phrase. Multiple keyword chips are not supported by the API."
-              >
-                <input
-                  id="rule-keyword"
-                  value={form.keyword}
-                  maxLength={255}
-                  onChange={(event) => updateForm('keyword', event.target.value)}
-                  placeholder="e.g. guide"
-                  className={fieldClass}
-                  required
-                />
-              </Field>
-              {form.keyword.trim() && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-zinc-500">
-                    Selected keyword
-                  </span>
-                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900">
-                    {form.keyword.trim()}
-                  </span>
-                </div>
-              )}
+              <div className="space-y-3">
+                {form.keywords.map((keyword, index) => (
+                  <div key={`keyword-${index}`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_150px_auto]">
+                    <label className="sr-only" htmlFor={`rule-keyword-${index}`}>
+                      Keyword {index + 1}
+                    </label>
+                    <input
+                      id={`rule-keyword-${index}`}
+                      value={keyword.keyword}
+                      maxLength={255}
+                      onChange={(event) => setForm((current) => ({
+                        ...current,
+                        keywords: current.keywords.map((item, itemIndex) => (
+                          itemIndex === index
+                            ? { ...item, keyword: event.target.value }
+                            : item
+                        )),
+                      }))}
+                      placeholder="e.g. guide"
+                      className={fieldClass}
+                    />
+                    <label className="sr-only" htmlFor={`rule-match-type-${index}`}>
+                      Match type for keyword {index + 1}
+                    </label>
+                    <select
+                      id={`rule-match-type-${index}`}
+                      value={keyword.matchType}
+                      onChange={(event) => setForm((current) => ({
+                        ...current,
+                        keywords: current.keywords.map((item, itemIndex) => (
+                          itemIndex === index
+                            ? { ...item, matchType: event.target.value }
+                            : item
+                        )),
+                      }))}
+                      className={fieldClass}
+                    >
+                      <option value="EXACT">Exact</option>
+                      <option value="CONTAINS">Contains</option>
+                    </select>
+                    <button
+                      type="button"
+                      aria-label={`Remove keyword ${index + 1}`}
+                      disabled={form.keywords.length <= 1}
+                      onClick={() => setForm((current) => ({
+                        ...current,
+                        keywords: current.keywords.filter((_, itemIndex) => itemIndex !== index),
+                      }))}
+                      className="rounded-xl border border-zinc-200 px-3 text-zinc-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-30"
+                    >
+                      <Trash2 className="mx-auto h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
               <div className="mt-4">
                 <Field
                   label="Example comment"
@@ -462,42 +609,17 @@ export function AutomationBuilderScreen({
                   />
                 </Field>
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                {[
-                  ['EXACT', 'Exact'],
-                  ['CONTAINS', 'Contains'],
-                  ['ANY_WORD', 'Any Word'],
-                ].map(([value, label]) => (
-                  <button
-                    type="button"
-                    key={value}
-                    aria-pressed={form.matchType === value}
-                    onClick={() => updateForm('matchType', value)}
-                    className={`rounded-xl border px-2 py-2.5 text-xs font-semibold transition ${
-                      form.matchType === value
-                        ? 'border-zinc-900 bg-zinc-900 text-white'
-                        : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
-                    }`}
-                  >
-                    {label}
-                    {value === 'ANY_WORD' && (
-                      <span className="mt-0.5 block text-[9px] font-medium opacity-70">
-                        Not supported
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
             </Panel>
 
             <Panel
-              title="Public comment replies"
-              description="Add, edit, remove, and preview replies. These replies are not part of the current backend rule DTO."
+              title="Step 5 · Public replies"
+              description="Optional public replies are rotated alongside the private DM. Up to five replies are supported."
               action={
                 <button
                   type="button"
+                  disabled={form.publicReplies.length >= 5}
                   onClick={addPublicReply}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add reply
@@ -506,7 +628,7 @@ export function AutomationBuilderScreen({
             >
               {form.publicReplies.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-zinc-300 bg-[#FAF9F6] px-4 py-4 text-sm text-zinc-500">
-                  No public replies added. The backend currently supports the private reply below only.
+                  No public reply is configured. The private DM will still be sent.
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -537,7 +659,7 @@ export function AutomationBuilderScreen({
                         aria-label={`Public comment reply ${index + 1}`}
                         rows={2}
                         maxLength={1000}
-                        value={reply}
+                        value={reply.replyMessage}
                         onChange={(event) =>
                           updatePublicReply(index, event.target.value)
                         }
@@ -551,8 +673,8 @@ export function AutomationBuilderScreen({
             </Panel>
 
             <Panel
-              title="Private reply / DM"
-              description="This is the single replyMessage field persisted by the current backend."
+              title="Step 5 · Automated DM"
+              description="Add up to 20 rotating private replies, or include an optional DM card."
               action={
                 onCreateTemplate && (
                   <button
@@ -575,7 +697,22 @@ export function AutomationBuilderScreen({
                         (template) => template.id === event.target.value,
                       )
                       if (selected) {
-                        updateForm('replyMessage', selected.message)
+                        setForm((current) => ({
+                          ...current,
+                          replyMessage: selected.message,
+                          replyVariants: current.replyVariants.length
+                            ? current.replyVariants.map((variant, index) => (
+                                index === 0
+                                  ? { ...variant, replyMessage: selected.message }
+                                  : variant
+                              ))
+                            : [{
+                                replyMessage: selected.message,
+                                weight: 1,
+                                position: 0,
+                                active: true,
+                              }],
+                        }))
                       }
                     }}
                     className={`${fieldClass} mb-4`}
@@ -589,97 +726,372 @@ export function AutomationBuilderScreen({
                   </select>
                 </Field>
               )}
-              <Field
-                label="Message"
-                htmlFor="rule-dm-message"
-                hint="The selected message is sent as the private reply. Maximum 1,000 characters."
-              >
-                <textarea
-                  id="rule-dm-message"
-                  rows={5}
-                  maxLength={1000}
-                  value={form.replyMessage}
-                  onChange={(event) =>
-                    updateForm('replyMessage', event.target.value)
-                  }
-                  placeholder="Thanks for commenting! Here’s the guide you asked for…"
-                  className={`${fieldClass} resize-y`}
-                  required
-                />
-              </Field>
-              <p className="mt-1 text-right text-xs text-zinc-400">
-                {form.replyMessage.length}/1000
-              </p>
+              <div className="space-y-3">
+                {form.replyVariants.map((variant, index) => (
+                  <div key={`dm-variant-${index}`} className="rounded-xl border border-zinc-200 p-3">
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <p className="text-xs font-semibold text-zinc-700">
+                        Rotating reply {index + 1}
+                      </p>
+                      <div className="flex items-center gap-3">
+                        <label className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                          Weight
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={variant.weight}
+                            onChange={(event) => setForm((current) => ({
+                              ...current,
+                              replyVariants: current.replyVariants.map((item, itemIndex) => (
+                                itemIndex === index
+                                  ? { ...item, weight: event.target.value }
+                                  : item
+                              )),
+                            }))}
+                            className="w-16 rounded-lg border border-zinc-200 px-2 py-1 text-xs"
+                          />
+                        </label>
+                        <Toggle
+                          checked={variant.active}
+                          onChange={(active) => setForm((current) => ({
+                            ...current,
+                            replyVariants: current.replyVariants.map((item, itemIndex) => (
+                              itemIndex === index ? { ...item, active } : item
+                            )),
+                          }))}
+                          label={`Activate rotating reply ${index + 1}`}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remove rotating reply ${index + 1}`}
+                          onClick={() => setForm((current) => ({
+                            ...current,
+                            replyVariants: current.replyVariants.filter((_, itemIndex) => itemIndex !== index),
+                          }))}
+                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      aria-label={`Rotating DM reply ${index + 1}`}
+                      rows={3}
+                      maxLength={1000}
+                      value={variant.replyMessage}
+                      onChange={(event) => setForm((current) => ({
+                        ...current,
+                        replyMessage: index === 0 ? event.target.value : current.replyMessage,
+                        replyVariants: current.replyVariants.map((item, itemIndex) => (
+                          itemIndex === index
+                            ? { ...item, replyMessage: event.target.value }
+                            : item
+                        )),
+                      }))}
+                      placeholder="Thanks for commenting! Here’s the guide you asked for…"
+                      className={`${fieldClass} resize-y`}
+                    />
+                    <p className="mt-1 text-right text-xs text-zinc-400">
+                      {variant.replyMessage.length}/1000
+                    </p>
+                  </div>
+                ))}
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (isLinkEnabled) {
-                    updateForm('linkLabel', '')
-                    updateForm('linkUrl', '')
-                  }
-                  setIsLinkEnabled((enabled) => !enabled)
-                }}
+                disabled={form.replyVariants.length >= 20}
+                onClick={() => setForm((current) => ({
+                  ...current,
+                  replyVariants: [...current.replyVariants, {
+                    replyMessage: '',
+                    weight: 1,
+                    position: current.replyVariants.length,
+                    active: true,
+                  }],
+                }))}
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add rotating reply
+              </button>
+              {form.isLinkEnabled && (
+                <p className="mt-4 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-xs leading-5 text-violet-900">
+                  An active DM card takes precedence over text reply variants when the backend selects a response.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => updateForm('isLinkEnabled', !form.isLinkEnabled)}
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950"
               >
-                {isLinkEnabled ? (
+                {form.isLinkEnabled ? (
                   <>
                     <Trash2 className="h-3.5 w-3.5" />
-                    Remove link button
+                    Remove DM card
                   </>
                 ) : (
                   <>
                     <Plus className="h-3.5 w-3.5" />
-                    Add link button
+                    Add DM card
                   </>
                 )}
               </button>
-              {isLinkEnabled && (
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  <Field label="Link button label" htmlFor="rule-link-label">
-                    <input
-                      id="rule-link-label"
-                      value={form.linkLabel}
-                      onChange={(event) =>
-                        updateForm('linkLabel', event.target.value)
-                      }
-                      placeholder="e.g. View the guide"
-                      className={fieldClass}
+              {form.isLinkEnabled && (
+                <div className="mt-4 space-y-4 rounded-xl border border-zinc-200 bg-[#FAF9F6] p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-zinc-800">Use this card as the DM reply</p>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        When active, the backend chooses this card instead of a text reply variant.
+                      </p>
+                    </div>
+                    <Toggle
+                      checked={form.dmCardActive}
+                      onChange={(active) => updateForm('dmCardActive', active)}
+                      label="Activate DM card reply"
                     />
-                  </Field>
-                  <Field
-                    label="Destination URL"
-                    htmlFor="rule-link-url"
-                    hint={
-                      hasInvalidLink
-                        ? 'Enter a valid http:// or https:// URL.'
-                        : undefined
-                    }
-                  >
-                    <input
-                      id="rule-link-url"
-                      type="url"
-                      value={form.linkUrl}
-                      onChange={(event) =>
-                        updateForm('linkUrl', event.target.value)
-                      }
-                      placeholder="https://example.com"
-                      aria-invalid={hasInvalidLink}
-                      className={`${fieldClass} ${
-                        hasInvalidLink ? 'border-red-400' : ''
-                      }`}
-                    />
-                  </Field>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Card template" htmlFor="rule-card-template">
+                      <select
+                        id="rule-card-template"
+                        value={form.dmCardTemplateType}
+                        onChange={(event) => updateForm('dmCardTemplateType', event.target.value)}
+                        className={fieldClass}
+                      >
+                        <option value="GENERIC">Generic</option>
+                        <option value="BUTTON">Button template</option>
+                      </select>
+                    </Field>
+                    <Field
+                      label="Card title"
+                      htmlFor="rule-card-title"
+                      hint={`Maximum ${form.dmCardTemplateType === 'BUTTON' ? 640 : 80} characters.`}
+                    >
+                      <input
+                        id="rule-card-title"
+                        value={form.dmCardTitle}
+                        maxLength={form.dmCardTemplateType === 'BUTTON' ? 640 : 80}
+                        onChange={(event) => updateForm('dmCardTitle', event.target.value)}
+                        placeholder="Your guide is ready"
+                        className={fieldClass}
+                      />
+                    </Field>
+                  </div>
+                  {form.dmCardTemplateType === 'GENERIC' && (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field label="Card subtitle" htmlFor="rule-card-subtitle" hint="Optional; maximum 80 characters.">
+                        <input
+                          id="rule-card-subtitle"
+                          value={form.dmCardSubtitle}
+                          maxLength={80}
+                          onChange={(event) => updateForm('dmCardSubtitle', event.target.value)}
+                          placeholder="Tap below to open it"
+                          className={fieldClass}
+                        />
+                      </Field>
+                      <Field
+                        label="Card image URL"
+                        htmlFor="rule-card-image"
+                        hint={hasInvalidCardImage ? 'Enter a valid HTTP or HTTPS image URL.' : 'Optional HTTP or HTTPS image URL.'}
+                      >
+                        <input
+                          id="rule-card-image"
+                          type="url"
+                          value={form.dmCardImageUrl}
+                          maxLength={2048}
+                          onChange={(event) => updateForm('dmCardImageUrl', event.target.value)}
+                          placeholder="https://example.com/image.jpg"
+                          aria-invalid={hasInvalidCardImage}
+                          className={`${fieldClass} ${hasInvalidCardImage ? 'border-red-400' : ''}`}
+                        />
+                      </Field>
+                      <Field label="Default action URL" htmlFor="rule-card-default-url">
+                        <input
+                          id="rule-card-default-url"
+                          type="url"
+                          value={form.dmCardDefaultActionUrl}
+                          maxLength={2048}
+                          onChange={(event) => updateForm('dmCardDefaultActionUrl', event.target.value)}
+                          placeholder="https://example.com"
+                          aria-invalid={hasInvalidDefaultAction}
+                          className={`${fieldClass} ${hasInvalidDefaultAction ? 'border-red-400' : ''}`}
+                        />
+                      </Field>
+                    </div>
+                  )}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs font-semibold text-zinc-700">Card buttons</p>
+                      <button
+                        type="button"
+                        disabled={form.dmCardButtons.length >= 3}
+                        onClick={() => setForm((current) => ({
+                          ...current,
+                          dmCardButtons: [...current.dmCardButtons, {
+                            buttonType: 'WEB_URL',
+                            title: '',
+                            url: '',
+                            payload: '',
+                            position: current.dmCardButtons.length,
+                          }],
+                        }))}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add button
+                      </button>
+                    </div>
+                    {form.dmCardButtons.map((button, index) => (
+                      <div key={`dm-card-button-${index}`} className="grid gap-2 rounded-xl border border-zinc-200 bg-white p-3 sm:grid-cols-[140px_minmax(0,1fr)_auto]">
+                        <label className="sr-only" htmlFor={`dm-card-button-type-${index}`}>
+                          Button type {index + 1}
+                        </label>
+                        <select
+                          id={`dm-card-button-type-${index}`}
+                          value={button.buttonType}
+                          onChange={(event) => setForm((current) => ({
+                            ...current,
+                            dmCardButtons: current.dmCardButtons.map((item, itemIndex) => (
+                              itemIndex === index
+                                ? { ...item, buttonType: event.target.value }
+                                : item
+                            )),
+                          }))}
+                          className={fieldClass}
+                        >
+                          <option value="WEB_URL">Web link</option>
+                          <option value="POSTBACK">Postback</option>
+                        </select>
+                        <label className="sr-only" htmlFor={`dm-card-button-title-${index}`}>
+                          Button title {index + 1}
+                        </label>
+                        <input
+                          id={`dm-card-button-title-${index}`}
+                          value={button.title}
+                          maxLength={20}
+                          onChange={(event) => setForm((current) => ({
+                            ...current,
+                            dmCardButtons: current.dmCardButtons.map((item, itemIndex) => (
+                              itemIndex === index
+                                ? { ...item, title: event.target.value }
+                                : item
+                            )),
+                          }))}
+                          placeholder="Button title"
+                          className={fieldClass}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remove DM card button ${index + 1}`}
+                          onClick={() => setForm((current) => ({
+                            ...current,
+                            dmCardButtons: current.dmCardButtons.filter((_, itemIndex) => itemIndex !== index),
+                          }))}
+                          className="rounded-xl border border-zinc-200 px-3 text-zinc-500 hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="mx-auto h-4 w-4" />
+                        </button>
+                        <label className="sr-only" htmlFor={`dm-card-button-value-${index}`}>
+                          {button.buttonType === 'WEB_URL' ? 'Destination URL' : 'Postback payload'}
+                        </label>
+                        <input
+                          id={`dm-card-button-value-${index}`}
+                          type={button.buttonType === 'WEB_URL' ? 'url' : 'text'}
+                          value={button.buttonType === 'WEB_URL' ? button.url : button.payload}
+                          maxLength={button.buttonType === 'WEB_URL' ? 2048 : 1000}
+                          onChange={(event) => setForm((current) => ({
+                            ...current,
+                            dmCardButtons: current.dmCardButtons.map((item, itemIndex) => (
+                              itemIndex === index
+                                ? button.buttonType === 'WEB_URL'
+                                  ? { ...item, url: event.target.value }
+                                  : { ...item, payload: event.target.value }
+                                : item
+                            )),
+                          }))}
+                          placeholder={button.buttonType === 'WEB_URL' ? 'https://example.com' : 'Postback payload'}
+                          className={`${fieldClass} sm:col-span-2`}
+                        />
+                      </div>
+                    ))}
+                    <p className="text-[11px] leading-5 text-zinc-500">
+                      {form.dmCardTemplateType === 'BUTTON'
+                        ? 'Button templates require at least one button and do not support subtitle, image, or default-action fields.'
+                        : 'Generic cards support optional WEB_URL and POSTBACK buttons.'}
+                    </p>
+                  </div>
                 </div>
               )}
-              {(form.linkLabel.trim() || form.linkUrl.trim()) && (
-                <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
-                  <Link2 className="mt-0.5 h-4 w-4 shrink-0" />
-                  Link buttons are preview-only until the backend exposes link-button fields.
-                </p>
-              )}
+
+              <div className="mt-5 border-t border-zinc-100 pt-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-semibold text-zinc-900">
+                      Step 6 · Follow-to-Unlock
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-zinc-500">
+                      Settings are saved with this rule. The backend performs the follower check.
+                    </p>
+                  </div>
+                  <Toggle
+                    checked={form.followGateEnabled}
+                    onChange={(enabled) => updateForm('followGateEnabled', enabled)}
+                    label="Enable Follow-to-Unlock"
+                  />
+                </div>
+                {form.followGateEnabled && (
+                  <div className="mt-4 space-y-4">
+                    <Field
+                      label="Gate message"
+                      htmlFor="follow-gate-message"
+                      hint="Maximum 640 characters."
+                    >
+                      <textarea
+                        id="follow-gate-message"
+                        rows={3}
+                        maxLength={640}
+                        value={form.followGateMessage}
+                        onChange={(event) => updateForm('followGateMessage', event.target.value)}
+                        aria-invalid={form.followGateMessage.trim().length === 0}
+                        className={`${fieldClass} resize-y ${
+                          form.followGateMessage.trim().length === 0
+                            ? 'border-red-400'
+                            : ''
+                        }`}
+                        required
+                      />
+                    </Field>
+                    <p className="mt-1 text-right text-xs text-zinc-400">
+                      {form.followGateMessage.length}/640
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field label="Follow button title" htmlFor="follow-gate-follow-button">
+                        <input
+                          id="follow-gate-follow-button"
+                          value={form.followGateFollowButtonTitle}
+                          maxLength={20}
+                          onChange={(event) => updateForm('followGateFollowButtonTitle', event.target.value)}
+                          className={fieldClass}
+                        />
+                      </Field>
+                      <Field label="Confirmation button title" htmlFor="follow-gate-done-button">
+                        <input
+                          id="follow-gate-done-button"
+                          value={form.followGateDoneButtonTitle}
+                          maxLength={20}
+                          onChange={(event) => updateForm('followGateDoneButtonTitle', event.target.value)}
+                          className={fieldClass}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                )}
+              </div>
             </Panel>
 
-            <Panel title="Save and activate">
+            <Panel title="Step 7 · Review and save">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <label
@@ -718,22 +1130,6 @@ export function AutomationBuilderScreen({
               </div>
             </Panel>
 
-            {unsupportedReasons.length > 0 && (
-              <div
-                role="status"
-                className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-              >
-                <p className="flex items-center gap-2 font-semibold">
-                  <AlertCircle className="h-4 w-4" />
-                  Backend support required
-                </p>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5">
-                  {unsupportedReasons.map((reason) => (
-                    <li key={reason}>{reason}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
             {formError && (
               <p
                 role="alert"
@@ -780,16 +1176,12 @@ export function AutomationBuilderScreen({
                     <AtSign className="h-3.5 w-3.5 text-emerald-700" />
                     @{previewHandle}
                     <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-800">
-                      {form.matchType === 'ANY_WORD'
-                        ? 'Any Word (preview)'
-                        : form.matchType === 'CONTAINS'
-                          ? 'Contains'
-                          : 'Exact'}
+                      {firstKeyword?.matchType === 'CONTAINS' ? 'Contains' : 'Exact'}
                     </span>
                   </p>
-                  {form.keyword.trim() && (
+                  {firstKeyword && (
                     <p className="mt-2 truncate text-[11px] text-zinc-500">
-                      Keyword: <span className="font-semibold text-zinc-800">{form.keyword}</span>
+                      Keyword: <span className="font-semibold text-zinc-800">{firstKeyword.keyword}</span>
                     </p>
                   )}
                   {form.publicReplies.length > 1 && (
@@ -818,29 +1210,54 @@ export function AutomationBuilderScreen({
                   }
                   handle={previewHandle}
                   sourceLabel={
-                    form.target === 'story-reply'
-                      ? 'Story reply'
-                      : form.target === 'direct-message'
-                        ? 'Direct message'
-                        : form.target === 'specific-post'
-                          ? 'Comment on selected post'
-                          : 'Comment on a post'
+                    form.mediaIds.length > 0
+                      ? `Comment on ${form.mediaIds.length} selected item${form.mediaIds.length === 1 ? '' : 's'}`
+                      : 'Comment on any post or Reel'
                   }
                   userMessage={
                     form.commentText.trim()
                       ? form.commentText.trim()
-                      : form.keyword.trim()
-                        ? `Can you send me ${form.keyword.trim()}?`
+                      : firstKeyword
+                        ? `Can you send me ${firstKeyword.keyword}?`
                       : 'Your comment will appear here'
                   }
                   commentReply={previewReply}
                   botReply={
-                    form.replyMessage.trim() ||
-                    'Your private reply will appear here as you type.'
+                    form.isLinkEnabled && form.dmCardActive
+                      ? ''
+                      : activeReplyVariants[0]?.replyMessage ||
+                        'Your private reply will appear here as you type.'
                   }
-                  cardTitle={form.linkLabel.trim() || 'Instagram private reply'}
-                  cardMeta={form.linkUrl.trim() || undefined}
-                  ctaLabel={form.linkLabel.trim()}
+                  cardEnabled={form.isLinkEnabled}
+                  cardTitle={form.isLinkEnabled ? form.dmCardTitle : undefined}
+                  cardMeta={form.isLinkEnabled
+                    ? form.dmCardTemplateType === 'GENERIC'
+                      ? form.dmCardDefaultActionUrl
+                      : undefined
+                    : undefined}
+                  cardImageUrl={
+                    form.isLinkEnabled && form.dmCardTemplateType === 'GENERIC'
+                      ? form.dmCardImageUrl || undefined
+                      : undefined
+                  }
+                  cardSubtitle={
+                    form.isLinkEnabled && form.dmCardTemplateType === 'GENERIC'
+                      ? form.dmCardSubtitle || undefined
+                      : undefined
+                  }
+                  cardButtons={
+                    form.isLinkEnabled
+                      ? form.dmCardButtons.map((button) => button.title).filter(Boolean)
+                      : []
+                  }
+                  ctaLabel={form.isLinkEnabled ? form.dmCardButtons[0]?.title || '' : ''}
+                  followToUnlock={
+                    form.followGateEnabled
+                      ? form.followGateMessage.trim() || 'Follow to unlock'
+                      : undefined
+                  }
+                  followToUnlockFollowButtonTitle={form.followGateFollowButtonTitle}
+                  followToUnlockDoneButtonTitle={form.followGateDoneButtonTitle}
                   stat={
                     form.publicReplies.length > 0
                       ? `Public reply ${Math.min(
@@ -879,6 +1296,8 @@ export function AutomationListScreen({
   onDelete,
   onToggle,
   busyRuleId,
+  error,
+  onRetry,
 }) {
   const [query, setQuery] = useState('')
   const filteredAutomations = useMemo(() => {
@@ -891,6 +1310,7 @@ export function AutomationListScreen({
         automation.keyword,
         automation.matchType,
         automation.replyMessage,
+        ...(automation.keywords || []).map((item) => item.keyword),
       ]
         .join(' ')
         .toLowerCase()
@@ -927,7 +1347,19 @@ export function AutomationListScreen({
           />
         </label>
 
-        {isLoading ? (
+        {error ? (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={isLoading}
+              className="mt-3 inline-flex items-center gap-2 font-semibold underline underline-offset-4 disabled:opacity-50"
+            >
+              Try again
+            </button>
+          </div>
+        ) : isLoading ? (
           <div role="status" className="space-y-3 py-5">
             <p className="text-sm text-zinc-500">Loading automations…</p>
             <div className="h-12 animate-pulse rounded-xl bg-zinc-100" />
@@ -936,7 +1368,7 @@ export function AutomationListScreen({
         ) : automations.length === 0 ? (
           <EmptyState
             title="Your automations start here"
-            description="Create a comment keyword rule for any post or one specific media ID."
+            description="Create a comment keyword rule for all content or selected Instagram posts and Reels."
             action={<CreateAction onClick={onCreate} />}
             icon={WandSparkles}
           />
@@ -963,14 +1395,16 @@ export function AutomationListScreen({
                     </div>
                     <p className="mt-1 text-xs text-zinc-500">
                       @{automation.instagramUsername || 'Instagram account'} ·{' '}
-                      {automation.mediaId ? 'Specific post' : 'Any post'}
+                      {automation.mediaIds?.length
+                        ? `${automation.mediaIds.length} selected item${automation.mediaIds.length === 1 ? '' : 's'}`
+                        : 'Any post or Reel'}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900">
-                        {automation.keyword}
-                      </span>
-                      <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700">
-                        {automation.matchType}
+                        {(automation.keywords || [])
+                          .map((item) => item.keyword)
+                          .filter(Boolean)
+                          .join(', ') || automation.keyword}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-600">
                         <Clock3 className="h-3 w-3" />
@@ -1020,8 +1454,8 @@ export function AutomationListScreen({
       </Panel>
       <p className="flex items-start gap-2 text-xs leading-5 text-zinc-500">
         <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-        The backend rule supports one keyword, one private reply, an optional
-        numeric media ID, and an active status.
+        This rule is saved against the backend-supported comment keyword, media,
+        reply, card, and Follow-to-Unlock fields.
       </p>
     </div>
   )

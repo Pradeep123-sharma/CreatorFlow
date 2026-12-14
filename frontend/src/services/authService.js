@@ -1,4 +1,4 @@
-import { fetchJson } from './http'
+import { ApiError, fetchJson, fetchJsonWithCsrf } from './http'
 
 export async function getCsrfToken() {
   const csrf = await fetchJson('/api/auth/csrf')
@@ -14,27 +14,32 @@ export async function getCurrentUser() {
 }
 
 export async function registerAccount(email, password, csrf) {
-  await fetchJson('/api/auth/register', {
+  await fetchJsonWithCsrf('/api/auth/register', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      [csrf.headerName]: csrf.token,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
-  })
+  }, csrf)
 }
 
 export async function signIn(email, password, csrf) {
-  const formData = new URLSearchParams({
-    username: email.trim().toLowerCase(),
-    password,
-    [csrf.parameterName]: csrf.token,
-  })
-  const result = await fetchJson('/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formData,
-  })
+  const send = (token) => fetchJson('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        username: email.trim().toLowerCase(),
+        password,
+        [token.parameterName]: token.token,
+      }),
+    })
+  let result
+  try {
+    result = await send(csrf)
+  } catch (requestError) {
+    if (!(requestError instanceof ApiError) || requestError.status !== 403) {
+      throw requestError
+    }
+    result = await send(await getCsrfToken())
+  }
 
   if (!result.authenticated) {
     throw new Error('Unable to sign in. Please check your email and password.')
@@ -42,12 +47,10 @@ export async function signIn(email, password, csrf) {
 }
 
 export async function signOut() {
-  const csrf = await getCsrfToken()
-  await fetchJson('/logout', {
+  await fetchJsonWithCsrf('/logout', {
     method: 'POST',
     headers: {
       'X-Requested-With': 'XMLHttpRequest',
-      [csrf.headerName]: csrf.token,
     },
   })
 }

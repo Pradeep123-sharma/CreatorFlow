@@ -1,25 +1,40 @@
-import { getCsrfToken } from './authService'
-import { fetchJson } from './http'
+import { fetchJson, fetchJsonWithCsrf } from './http'
 
 const rulesUrl = '/api/automation/rules'
 
 function rulePayload(rule) {
-  return {
-    name: rule.name,
+  const keywords = rule.keywords || [{
     keyword: rule.keyword,
     matchType: rule.matchType,
-    mediaId: rule.mediaId || null,
+  }]
+  const replyVariants = rule.replyVariants || [{
     replyMessage: rule.replyMessage,
+    weight: 1,
+    position: 0,
+    active: true,
+  }]
+
+  return {
+    name: rule.name,
+    keyword: keywords[0]?.keyword || rule.keyword || null,
+    matchType: keywords[0]?.matchType || rule.matchType || null,
+    keywords,
+    mediaId: rule.mediaId || null,
+    mediaIds: rule.mediaIds || (rule.mediaId ? [rule.mediaId] : []),
+    replyMessage: rule.replyMessage || replyVariants[0]?.replyMessage || null,
+    replyVariants,
+    publicReplies: rule.publicReplies || [],
+    dmCard: rule.dmCard || null,
     active: rule.active,
     priority: rule.priority,
-  }
-}
-
-async function csrfHeaders() {
-  const csrf = await getCsrfToken()
-  return {
-    'Content-Type': 'application/json',
-    [csrf.headerName]: csrf.token,
+    followGateEnabled: Boolean(rule.followGateEnabled),
+    followGateMessage: rule.followGateEnabled ? rule.followGateMessage : null,
+    followGateFollowButtonTitle: rule.followGateEnabled
+      ? rule.followGateFollowButtonTitle
+      : null,
+    followGateDoneButtonTitle: rule.followGateEnabled
+      ? rule.followGateDoneButtonTitle
+      : null,
   }
 }
 
@@ -37,10 +52,9 @@ export function fetchAutomationRule(ruleId) {
 }
 
 export async function createAutomationRule(rule) {
-  const headers = await csrfHeaders()
-  return fetchJson(rulesUrl, {
+  return fetchJsonWithCsrf(rulesUrl, {
     method: 'POST',
-    headers,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       instagramAccountId: rule.instagramAccountId,
       ...rulePayload(rule),
@@ -49,27 +63,23 @@ export async function createAutomationRule(rule) {
 }
 
 export async function updateAutomationRule(ruleId, rule) {
-  const headers = await csrfHeaders()
-  return fetchJson(`${rulesUrl}/${encodeURIComponent(ruleId)}`, {
+  return fetchJsonWithCsrf(`${rulesUrl}/${encodeURIComponent(ruleId)}`, {
     method: 'PUT',
-    headers,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(rulePayload(rule)),
   })
 }
 
 export async function setAutomationRuleActive(ruleId, active) {
-  const headers = await csrfHeaders()
-  return fetchJson(`${rulesUrl}/${encodeURIComponent(ruleId)}/active`, {
+  return fetchJsonWithCsrf(`${rulesUrl}/${encodeURIComponent(ruleId)}/active`, {
     method: 'PATCH',
-    headers,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ active }),
   })
 }
 
 export async function deleteAutomationRule(ruleId) {
-  const headers = await csrfHeaders()
-  return fetchJson(`${rulesUrl}/${encodeURIComponent(ruleId)}`, {
+  return fetchJsonWithCsrf(`${rulesUrl}/${encodeURIComponent(ruleId)}`, {
     method: 'DELETE',
-    headers,
   })
 }

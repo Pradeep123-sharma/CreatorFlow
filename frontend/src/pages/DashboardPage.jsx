@@ -5,7 +5,6 @@ import {
   Camera,
   Check,
   ChevronDown,
-  Images,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -22,7 +21,6 @@ import { BrandLogo } from '../components/ui/BrandLogo'
 import {
   ActivityLogsScreen,
   AccountsScreen,
-  ContentPickerScreen,
   DashboardLoading,
   MessageTemplatesScreen,
   OverviewScreen,
@@ -61,7 +59,6 @@ import {
 const navigationItems = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'automations', label: 'Automations', icon: ListChecks },
-  { id: 'content', label: 'Content', icon: Images },
   { id: 'accounts', label: 'Accounts', icon: Camera },
   { id: 'builder', label: 'Automation builder', icon: Settings2 },
   { id: 'activity', label: 'Activity logs', icon: Activity },
@@ -287,13 +284,13 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   const [builderInitialMessage, setBuilderInitialMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingAutomations, setIsLoadingAutomations] = useState(true)
+  const [automationError, setAutomationError] = useState('')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [busyRuleId, setBusyRuleId] = useState(null)
   const [verifyingAccountId, setVerifyingAccountId] = useState(null)
-  const [selectedContentIds, setSelectedContentIds] = useState([])
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
@@ -380,6 +377,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
           return
         }
         setError(loadError.message)
+        setAutomationError(loadError.message)
       } finally {
         if (!cancelled) {
           setIsLoading(false)
@@ -420,6 +418,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   const refreshAccounts = async () => {
     setIsRefreshing(true)
     setError('')
+    setAutomationError('')
     try {
       const [result, rules] = await Promise.all([
         fetchDashboardData(),
@@ -439,6 +438,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
         return
       }
       setError(refreshError.message)
+      setAutomationError(refreshError.message)
     } finally {
       setIsRefreshing(false)
     }
@@ -651,14 +651,6 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     }
   }
 
-  const toggleContentSelection = (contentId) => {
-    setSelectedContentIds((selectedIds) =>
-      selectedIds.includes(contentId)
-        ? selectedIds.filter((selectedId) => selectedId !== contentId)
-        : [...selectedIds, contentId],
-    )
-  }
-
   const handleUseTemplate = (template) => {
     openBuilder(null, template.message)
   }
@@ -702,6 +694,8 @@ export function DashboardPage({ initialScreen = 'overview' }) {
             onDelete={handleDeleteAutomation}
             onToggle={handleToggleAutomation}
             busyRuleId={busyRuleId}
+            error={automationError}
+            onRetry={refreshAccounts}
           />
         )
       case 'builder':
@@ -743,13 +737,6 @@ export function DashboardPage({ initialScreen = 'overview' }) {
             verifyingAccountId={verifyingAccountId}
           />
         )
-      case 'content':
-        return (
-          <ContentPickerScreen
-            selectedIds={selectedContentIds}
-            onToggleSelection={toggleContentSelection}
-          />
-        )
       case 'activity':
         return (
           <ActivityLogsScreen
@@ -776,7 +763,6 @@ export function DashboardPage({ initialScreen = 'overview' }) {
             user={user}
             accounts={accounts}
             summary={summary}
-            onDisconnectAccount={handleDisconnectAccount}
             onNavigate={navigate}
           />
         )

@@ -6,6 +6,15 @@ import { LandingPage } from '../pages/LandingPage'
 import { NotFoundPage, UnauthorizedPage } from '../pages/StatusPages'
 import { resolveDashboardScreen } from './dashboardRoutes'
 import { ProtectedRoute } from './ProtectedRoute'
+import {
+  ForgotPasswordPage,
+  ResetPasswordPage,
+} from '../pages/PasswordRecoveryPages'
+import {
+  DataRemovalPage,
+  PrivacyPolicyPage,
+  TermsOfServicePage,
+} from '../pages/LegalPages'
 
 export function AppRoutes() {
   const [pathname, setPathname] = useState(window.location.pathname)
@@ -22,7 +31,27 @@ export function AppRoutes() {
   if (path === '/') return <LandingPage />
   if (path === '/login') return <AuthPage mode="login" />
   if (path === '/register') return <AuthPage mode="register" />
+  if (path === '/forgot-password') return <ForgotPasswordPage />
+  if (path === '/reset-password') return <ResetPasswordPage />
   if (path === '/unauthorized') return <UnauthorizedPage />
+  if (path === '/privacy') return <PrivacyPolicyPage />
+  if (path === '/terms') return <TermsOfServicePage />
+  if (path === '/data-removal') return <DataRemovalPage />
+  if (path === '/instagram') {
+    const isOAuthCallback = new URLSearchParams(window.location.search).has(
+      'oauth',
+    )
+
+    return isOAuthCallback ? (
+      <ProtectedRoute>
+        <DashboardPage initialScreen="overview" />
+      </ProtectedRoute>
+    ) : (
+      <ProtectedRoute>
+        <ConnectInstagramPage />
+      </ProtectedRoute>
+    )
+  }
   if (dashboardScreen) {
     return (
       <ProtectedRoute>

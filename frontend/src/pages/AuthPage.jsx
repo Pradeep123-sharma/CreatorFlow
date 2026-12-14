@@ -161,6 +161,17 @@ export function AuthPage({ mode }) {
                 )}
               </div>
 
+              {!isRegister && (
+                <div className="-mt-2 text-right">
+                  <a
+                    href="/forgot-password"
+                    className="text-sm font-semibold text-emerald-800 underline-offset-4 hover:underline"
+                  >
+                    Forgot password?
+                  </a>
+                </div>
+              )}
+
               {isRegister && (
                 <div>
                   <label
