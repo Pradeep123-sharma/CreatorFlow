@@ -153,3 +153,67 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ==============================
+# Java / Spring Boot / Maven
+# ==============================
+
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.hprof
+hs_err_pid*
+replay_pid*
+
+# ==============================
+# Environment & Sensitive Files
+# ==============================
+
+.env
+.env.*
+!.env.example
+!.env-sample
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.jks
+
+# ==============================
+# IntelliJ IDEA
+# ==============================
+
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# ==============================
+# Eclipse / STS
+# ==============================
+
+.classpath
+.project
+.settings/
+.factorypath
+.springBeans
+.sts4-cache/
+
+# ==============================
+# Operating System Files
+# ==============================
+
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==============================
+# Local Logs and Temporary Files
+# ==============================
+
+*.log
+*.tmp
+*.swp

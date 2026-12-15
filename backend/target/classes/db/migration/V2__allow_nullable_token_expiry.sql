@@ -1,2 +1,0 @@
-ALTER TABLE instagram_accounts
-MODIFY COLUMN token_expires_at TIMESTAMP NULL DEFAULT NULL;
