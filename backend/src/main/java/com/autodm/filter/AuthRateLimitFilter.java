@@ -11,12 +11,19 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.util.Set;
 
 
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
-    private static final String LOGIN_PATH = "/login";
-    private static final String REGISTER_PATH = "/api/auth/register";
+    private static final Set<String> RATE_LIMITED_PATHS = Set.of(
+            "/login",
+            "/api/auth/register",
+            "/api/auth/verify-email",
+            "/api/auth/resend-verification",
+            "/api/auth/forgot-password",
+            "/api/auth/reset-password"
+    );
     private static final int DEFAULT_MAX_BUCKETS = 50_000;
 
     private final boolean enabled;
@@ -71,7 +78,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         String path = request.getServletPath();
-        return !LOGIN_PATH.equals(path) && !REGISTER_PATH.equals(path);
+        return !RATE_LIMITED_PATHS.contains(path);
     }
 
     @Override

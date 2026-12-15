@@ -15,6 +15,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -128,6 +129,10 @@ public class TransactionalEmailService {
 
             log.info("[Email:resend] Sent template={} to={}", message.templateName(), message.to());
             return true;
+        } catch (RestClientResponseException ex) {
+            log.warn("[Email:resend] Failed sending template={} to={} status={} body={}",
+                    message.templateName(), message.to(), ex.getStatusCode(), ex.getResponseBodyAsString());
+            return false;
         } catch (RestClientException ex) {
             log.warn("[Email:resend] Failed sending template={} to={}: {}",
                     message.templateName(), message.to(), ex.getMessage());

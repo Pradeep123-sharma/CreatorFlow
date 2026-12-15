@@ -83,9 +83,22 @@ class AuthControllerTest {
                                 {"email": "%s", "password": "%s"}
                                 """.formatted(email, password)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.message").value("User registered successfully"));
+                .andExpect(jsonPath("$.verificationRequired").value(true));
 
         assertTrue(userRepository.existsByEmail(email));
+
+        mockMvc.perform(post("/login")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .param("username", email)
+                        .param("password", password))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        var registeredUser = userRepository.findByEmail(email).orElseThrow();
+        registeredUser.setEmailVerified(true);
+        userRepository.saveAndFlush(registeredUser);
 
 
         mockMvc.perform(post("/api/auth/register")

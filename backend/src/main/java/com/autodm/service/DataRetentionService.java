@@ -141,13 +141,19 @@ public class DataRetentionService {
                 batchSize
         ));
 
+        int deletedAuthTokens = deleteInBatches(() -> jdbcTemplate.update(
+                "DELETE FROM auth_action_tokens WHERE expires_at < CURRENT_TIMESTAMP LIMIT ?",
+                batchSize
+        ));
+
         if (deletedEvents > 0 || deletedDeliveries > 0 || deletedActivityLogs > 0
                 || expiredFollowGates > 0 || deletedFollowGates > 0
-                || deletedUsageAlerts > 0 || deletedRateLimits > 0) {
+                || deletedUsageAlerts > 0 || deletedRateLimits > 0
+                || deletedAuthTokens > 0) {
             log.info(
-                    "Data retention cleanup finished: webhookEvents={}, deliveries={}, activityLogs={}, expiredFollowGates={}, deletedFollowGates={}, usageAlerts={}, rateLimits={}",
+                    "Data retention cleanup finished: webhookEvents={}, deliveries={}, activityLogs={}, expiredFollowGates={}, deletedFollowGates={}, usageAlerts={}, rateLimits={}, authTokens={}",
                     deletedEvents, deletedDeliveries, deletedActivityLogs,
-                    expiredFollowGates, deletedFollowGates, deletedUsageAlerts, deletedRateLimits
+                    expiredFollowGates, deletedFollowGates, deletedUsageAlerts, deletedRateLimits, deletedAuthTokens
             );
         }
     }

@@ -15,6 +15,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -105,7 +106,11 @@ public class SecurityConfig {
                         "/actuator/health",
                         "/actuator/health/**",
                         "/api/auth/register",
-                        "/api/auth/csrf"
+                        "/api/auth/csrf",
+                        "/api/auth/verify-email",
+                        "/api/auth/resend-verification",
+                        "/api/auth/forgot-password",
+                        "/api/auth/reset-password"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/webhooks/instagram").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/webhooks/instagram").permitAll()
@@ -143,10 +148,19 @@ public class SecurityConfig {
                     }
                 })
                 .failureHandler((request, response, exception) -> {
+                    boolean unverified = exception instanceof DisabledException;
                     if (isApiRequest(request)) {
-                        writeJsonError(response, HttpStatus.UNAUTHORIZED, "Invalid email or password");
+                        if (unverified) {
+                            writeJson(
+                                    response,
+                                    HttpStatus.FORBIDDEN,
+                                    "{\"message\":\"Please verify your email address before logging in.\",\"code\":\"EMAIL_NOT_VERIFIED\"}"
+                            );
+                        } else {
+                            writeJsonError(response, HttpStatus.UNAUTHORIZED, "Invalid email or password");
+                        }
                     } else {
-                        response.sendRedirect("/login?error");
+                        response.sendRedirect(unverified ? "/login?error=unverified" : "/login?error");
                     }
                 })
                 .permitAll()

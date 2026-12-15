@@ -51,6 +51,21 @@ class TransactionalEmailAndTemplateTest {
         );
         assertTrue(usage100.subject().contains("1000/1000"));
         assertTrue(usage100.htmlBody().contains("100% Limit Reached"));
+
+        EmailMessage verifyEmail = templates.renderEmailVerification(
+                "owner@example.com", "tok_abc123", 1440, "https://ignored.test"
+        );
+        assertEquals(EmailTemplateService.TEMPLATE_EMAIL_VERIFICATION, verifyEmail.templateName());
+        assertTrue(verifyEmail.htmlBody().contains("https://app.autodm.test/verify-email?token=tok_abc123"));
+        assertTrue(verifyEmail.htmlBody().contains("24 hours"));
+
+        var dynamicOriginTemplates = new EmailTemplateService("");
+        EmailMessage resetEmail = dynamicOriginTemplates.renderPasswordReset(
+                "owner@example.com", "reset_xyz", 30, "https://demo.ngrok-free.dev/"
+        );
+        assertEquals(EmailTemplateService.TEMPLATE_PASSWORD_RESET, resetEmail.templateName());
+        assertTrue(resetEmail.htmlBody().contains("https://demo.ngrok-free.dev/reset-password?token=reset_xyz"));
+        assertTrue(resetEmail.textBody().contains("30 minutes"));
     }
 
     @Test

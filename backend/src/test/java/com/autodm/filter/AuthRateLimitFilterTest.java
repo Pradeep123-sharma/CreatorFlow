@@ -67,12 +67,16 @@ class AuthRateLimitFilterTest {
         getLogin.setRemoteAddr("10.0.0.1");
 
         MockHttpServletRequest webhookPost = postRequest("/api/webhooks/instagram", "10.0.0.1");
+        MockHttpServletRequest forgotPasswordPost = postRequest("/api/auth/forgot-password", "10.0.0.1");
+        MockHttpServletRequest forgotPasswordBlocked = postRequest("/api/auth/forgot-password", "10.0.0.1");
 
         filter.doFilter(getLogin, new MockHttpServletResponse(), chain);
         filter.doFilter(webhookPost, new MockHttpServletResponse(), chain);
         filter.doFilter(webhookPost, new MockHttpServletResponse(), chain);
+        filter.doFilter(forgotPasswordPost, new MockHttpServletResponse(), chain);
+        filter.doFilter(forgotPasswordBlocked, new MockHttpServletResponse(), chain);
 
-        verify(chain, times(3)).doFilter(any(), any());
+        verify(chain, times(4)).doFilter(any(), any());
     }
 
     @Test

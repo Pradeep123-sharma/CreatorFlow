@@ -14,6 +14,8 @@ public class EmailTemplateService {
 
     public static final String TEMPLATE_TOKEN_EXPIRY_WARNING = "token-expiry-warning";
     public static final String TEMPLATE_MONTHLY_USAGE_ALERT = "monthly-dm-usage-alert";
+    public static final String TEMPLATE_EMAIL_VERIFICATION = "email-verification";
+    public static final String TEMPLATE_PASSWORD_RESET = "password-reset";
 
     private static final DateTimeFormatter EXPIRY_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
@@ -208,11 +210,156 @@ public class EmailTemplateService {
         );
     }
 
+    public EmailMessage renderEmailVerification(
+            String recipientEmail,
+            String token,
+            long expiresInMinutes,
+            String originOverride
+    ) {
+        String verificationUrl = buildAppLink("/verify-email?token=" + urlEncode(token), originOverride);
+        String expiryLabel = formatDuration(expiresInMinutes);
+        String subject = "Verify your email for Influexa";
+
+        String textBody = """
+                Hi,
+
+                Welcome to Influexa! Please verify your email address to activate your workspace.
+
+                Verify your email here (link expires in %s):
+                %s
+
+                If you did not create an Influexa account, you can safely ignore this email.
+
+                — Influexa
+                """.formatted(expiryLabel, verificationUrl);
+
+        String escapedExpiry = HtmlUtils.htmlEscape(expiryLabel);
+        String escapedUrl = HtmlUtils.htmlEscape(verificationUrl);
+
+        String htmlBody = """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:24px;background:#f7f4ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b;">
+                  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:32px;">
+                    <p style="margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#065f46;">Email Verification</p>
+                    <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#09090b;">Confirm your email address</h1>
+                    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#3f3f46;">
+                      Thanks for signing up for Influexa. Click the button below to verify your email address and sign in to your workspace.
+                    </p>
+                    <p style="margin:0 0 22px;font-size:13px;line-height:1.5;color:#52525b;">
+                      This verification link will expire in <strong>%s</strong>.
+                    </p>
+                    <a href="%s" style="display:inline-block;background:#18181b;color:#f7f4ee;text-decoration:none;font-size:14px;font-weight:600;padding:12px 22px;border-radius:9999px;">
+                      Verify Email Address
+                    </a>
+                    <p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#71717a;word-break:break-all;">
+                      If the button does not work, copy and paste this link into your browser:<br />%s
+                    </p>
+                    <p style="margin:16px 0 0;font-size:12px;color:#a1a1aa;">
+                      If you did not create an account, you can safely ignore this email.
+                    </p>
+                  </div>
+                </body>
+                </html>
+                """.formatted(escapedExpiry, escapedUrl, escapedUrl);
+
+        return new EmailMessage(
+                recipientEmail,
+                subject,
+                htmlBody,
+                textBody,
+                TEMPLATE_EMAIL_VERIFICATION
+        );
+    }
+
+    public EmailMessage renderPasswordReset(
+            String recipientEmail,
+            String token,
+            long expiresInMinutes,
+            String originOverride
+    ) {
+        String resetUrl = buildAppLink("/reset-password?token=" + urlEncode(token), originOverride);
+        String expiryLabel = formatDuration(expiresInMinutes);
+        String subject = "Reset your Influexa password";
+
+        String textBody = """
+                Hi,
+
+                We received a request to reset the password for your Influexa account.
+
+                Reset your password here (link expires in %s):
+                %s
+
+                If you did not request a password reset, you can safely ignore this email — your password will remain unchanged.
+
+                — Influexa
+                """.formatted(expiryLabel, resetUrl);
+
+        String escapedExpiry = HtmlUtils.htmlEscape(expiryLabel);
+        String escapedUrl = HtmlUtils.htmlEscape(resetUrl);
+
+        String htmlBody = """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:24px;background:#f7f4ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b;">
+                  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:32px;">
+                    <p style="margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#065f46;">Password Reset</p>
+                    <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#09090b;">Reset your password</h1>
+                    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#3f3f46;">
+                      We received a request to reset the password for your Influexa account. Click the button below to choose a new password.
+                    </p>
+                    <p style="margin:0 0 22px;font-size:13px;line-height:1.5;color:#52525b;">
+                      For your security, this link expires in <strong>%s</strong> and can only be used once.
+                    </p>
+                    <a href="%s" style="display:inline-block;background:#18181b;color:#f7f4ee;text-decoration:none;font-size:14px;font-weight:600;padding:12px 22px;border-radius:9999px;">
+                      Reset Password
+                    </a>
+                    <p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#71717a;word-break:break-all;">
+                      If the button does not work, copy and paste this link into your browser:<br />%s
+                    </p>
+                    <p style="margin:16px 0 0;font-size:12px;color:#a1a1aa;">
+                      If you did not request this, you can safely ignore this email.
+                    </p>
+                  </div>
+                </body>
+                </html>
+                """.formatted(escapedExpiry, escapedUrl, escapedUrl);
+
+        return new EmailMessage(
+                recipientEmail,
+                subject,
+                htmlBody,
+                textBody,
+                TEMPLATE_PASSWORD_RESET
+        );
+    }
+
     private String buildAppLink(String path) {
-        if (frontendUrl.isBlank()) {
-            return path;
+        return buildAppLink(path, null);
+    }
+
+    private String buildAppLink(String path, String originOverride) {
+        if (!frontendUrl.isBlank()) {
+            return frontendUrl + path;
         }
-        return frontendUrl + path;
+        String normalizedOverride = normalizeBaseUrl(originOverride);
+        if (!normalizedOverride.isBlank()) {
+            return normalizedOverride + path;
+        }
+        return path;
+    }
+
+    private static String formatDuration(long minutes) {
+        long safeMinutes = Math.max(1L, minutes);
+        if (safeMinutes >= 60 && safeMinutes % 60 == 0) {
+            long hours = safeMinutes / 60;
+            return hours == 1 ? "1 hour" : hours + " hours";
+        }
+        return safeMinutes == 1 ? "1 minute" : safeMinutes + " minutes";
+    }
+
+    private static String urlEncode(String value) {
+        return java.net.URLEncoder.encode(value == null ? "" : value, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private static String normalizeBaseUrl(String raw) {
