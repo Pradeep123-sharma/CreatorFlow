@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Activity,
-  AlertCircle,
   Camera,
   Check,
   ChevronDown,
@@ -35,6 +34,7 @@ import {
 import { ApiError as DashboardApiError } from '../services/http'
 import {
   disconnectInstagramAccount,
+  beginInstagramOAuth,
   verifyInstagramAccount,
 } from '../services/instagramService'
 import { signOut } from '../services/authService'
@@ -248,18 +248,6 @@ function WorkspaceSidebar({
   )
 }
 
-function StorageNotice() {
-  return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-      <p>
-        Message templates are saved in this browser only. Automation rules and
-        dashboard metrics are loaded from the backend.
-      </p>
-    </div>
-  )
-}
-
 export function DashboardPage({ initialScreen = 'overview' }) {
   const [user, setUser] = useState(null)
   const [accounts, setAccounts] = useState([])
@@ -294,11 +282,17 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [busyRuleId, setBusyRuleId] = useState(null)
   const [verifyingAccountId, setVerifyingAccountId] = useState(null)
+  const [accountsNeedingReconnect, setAccountsNeedingReconnect] = useState([])
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+  const [oauthNotice, setOauthNotice] = useState(getOAuthNotice)
 
-  const oauthNotice = useMemo(() => getOAuthNotice(), [])
+  useEffect(() => {
+    if (oauthNotice?.type !== 'success') return undefined
+    const timer = window.setTimeout(() => setOauthNotice(null), 10000)
+    return () => window.clearTimeout(timer)
+  }, [oauthNotice])
 
   useEffect(() => {
     const handlePopState = () => {
@@ -358,10 +352,15 @@ export function DashboardPage({ initialScreen = 'overview' }) {
 
     async function loadDashboard() {
       try {
-        const [result, rules] = await Promise.all([
-          fetchDashboardData(),
-          fetchAutomationRules(),
-        ])
+        const result = await fetchDashboardData()
+        if (cancelled) return
+
+        if (result.accounts.length === 0) {
+          window.location.replace('/connect-instagram')
+          return
+        }
+
+        const rules = await fetchAutomationRules()
         if (cancelled) return
 
         const savedWorkspace = loadWorkspace(result.user.email)
@@ -379,7 +378,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
           loadError instanceof DashboardApiError &&
           loadError.status === 401
         ) {
-          window.location.assign('/unauthorized')
+          window.location.assign('/login')
           return
         }
         setError(loadError.message)
@@ -445,10 +444,12 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     setError('')
     setAutomationError('')
     try {
-      const [result, rules] = await Promise.all([
-        fetchDashboardData(),
-        fetchAutomationRules(),
-      ])
+      const result = await fetchDashboardData()
+      if (result.accounts.length === 0) {
+        window.location.replace('/connect-instagram')
+        return
+      }
+      const rules = await fetchAutomationRules()
       setUser(result.user)
       setAccounts(result.accounts)
       setSummary(result.summary)
@@ -459,7 +460,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
         refreshError instanceof DashboardApiError &&
         refreshError.status === 401
       ) {
-        window.location.assign('/unauthorized')
+        window.location.assign('/login')
         return
       }
       setError(refreshError.message)
@@ -576,11 +577,18 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     try {
       const result = await verifyInstagramAccount(account.igUserId)
       if (!result.verified) {
+        setAccountsNeedingReconnect((current) => current.includes(account.id)
+          ? current
+          : [...current, account.id])
         setActionError(result.message || `@${account.username} could not be verified.`)
         return
       }
+      setAccountsNeedingReconnect((current) => current.filter((id) => id !== account.id))
       setSuccessMessage(`@${account.username} verified with Instagram.`)
     } catch (verifyError) {
+      setAccountsNeedingReconnect((current) => current.includes(account.id)
+        ? current
+        : [...current, account.id])
       setActionError(verifyError.message)
     } finally {
       setVerifyingAccountId(null)
@@ -759,6 +767,8 @@ export function DashboardPage({ initialScreen = 'overview' }) {
             accounts={accounts}
             onDisconnect={handleDisconnectAccount}
             onVerify={handleVerifyAccount}
+            onConnectAnother={() => beginInstagramOAuth(window.location.pathname)}
+            accountsNeedingReconnect={accountsNeedingReconnect}
             verifyingAccountId={verifyingAccountId}
           />
         )
@@ -944,7 +954,6 @@ export function DashboardPage({ initialScreen = 'overview' }) {
                 {successMessage}
               </div>
             )}
-            {!isLoading && !error && <div className="mb-5"><StorageNotice /></div>}
             {renderActiveScreen()}
             <footer className="mt-8 flex flex-col gap-2 border-t border-zinc-200/80 py-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
               <span>Influexa creator workspace</span>

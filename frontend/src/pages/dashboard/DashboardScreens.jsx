@@ -65,7 +65,7 @@ function getTokenState(value, expired) {
   return { type: 'valid', label: 'Connected', tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
 }
 
-function MetricCard({ label, value, note, icon: Icon, tone }) {
+function MetricCard({ label, value, icon: Icon, tone }) {
   const iconTones = {
     green: 'bg-emerald-100 text-emerald-800',
     violet: 'bg-violet-100 text-violet-800',
@@ -87,7 +87,6 @@ function MetricCard({ label, value, note, icon: Icon, tone }) {
       <p className="mt-5 text-3xl font-semibold tracking-tight text-zinc-950">
         {value}
       </p>
-      <p className="mt-1 text-xs text-zinc-500">{note}</p>
     </Panel>
   )
 }
@@ -147,7 +146,6 @@ export function OverviewScreen({
             key={label}
             label={label}
             value={value ?? 0}
-            note="Live backend data"
             icon={icon}
             tone={tone}
           />
@@ -243,6 +241,8 @@ export function AccountsScreen({
   accounts,
   onDisconnect,
   onVerify,
+  onConnectAnother,
+  accountsNeedingReconnect = [],
   verifyingAccountId,
 }) {
   return (
@@ -254,10 +254,15 @@ export function AccountsScreen({
         action={
           <a
             href="/api/instagram/connect"
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              onConnectAnother()
+            }}
             className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
           >
             <Plus className="h-4 w-4" />
-            Connect account
+            Connect another Instagram account
           </a>
         }
       />
@@ -270,10 +275,15 @@ export function AccountsScreen({
           action={
             <a
               href="/api/instagram/connect"
+              onClick={(event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                onConnectAnother()
+              }}
               className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800"
             >
               <Plus className="h-4 w-4" />
-              Connect Instagram
+              Connect another Instagram account
             </a>
           }
         />
@@ -300,7 +310,9 @@ export function AccountsScreen({
                     </div>
                   </div>
                   {(() => {
-                    const tokenState = getTokenState(account.tokenExpiresAt, account.tokenExpired)
+                    const tokenState = accountsNeedingReconnect.includes(account.id)
+                      ? { type: 'error', label: 'Reconnect required', tone: 'bg-red-50 text-red-800 border-red-200' }
+                      : getTokenState(account.tokenExpiresAt, account.tokenExpired)
                     return (
                       <span className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold ${tokenState.tone}`}>
                         {tokenState.label}
@@ -316,7 +328,7 @@ export function AccountsScreen({
                     )}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {getTokenState(account.tokenExpiresAt, account.tokenExpired).type !== 'valid' && (
+                    {(accountsNeedingReconnect.includes(account.id) || getTokenState(account.tokenExpiresAt, account.tokenExpired).type !== 'valid') && (
                       <a
                         href="/api/instagram/connect"
                         className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"

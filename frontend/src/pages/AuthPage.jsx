@@ -3,12 +3,14 @@ import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { BrandLogo } from '../components/ui/BrandLogo'
 import {
   getCsrfToken,
+  getPostAuthDestination,
+  navigateAfterAuthentication,
   registerAccount,
   resendVerificationEmail,
   signIn,
 } from '../services/authService'
 
-export function AuthPage({ mode }) {
+export function AuthPage({ mode, redirectTo = '/dashboard' }) {
   const isRegister = mode === 'register'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -47,9 +49,18 @@ export function AuthPage({ mode }) {
           setIsSubmitting(false)
           return
         }
+        await signIn(email.trim(), password, csrf)
+        const destination = redirectTo === '/admin'
+          ? redirectTo
+          : await getPostAuthDestination()
+        navigateAfterAuthentication(destination)
+        return
       } else {
         await signIn(email.trim(), password, csrf)
-        window.location.assign('/dashboard')
+        const destination = redirectTo === '/admin'
+          ? redirectTo
+          : await getPostAuthDestination()
+        navigateAfterAuthentication(destination)
         return
       }
     } catch (submitError) {

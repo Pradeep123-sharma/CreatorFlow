@@ -1,7 +1,23 @@
 import { ArrowUpRight, Camera, ShieldCheck } from 'lucide-react'
 import { BrandLogo } from '../components/ui/BrandLogo'
+import { beginInstagramOAuth } from '../services/instagramService'
+
+const oauthErrors = {
+  account_conflict: 'This Instagram account is already connected to another CreatorFlow user.',
+  authorization_failed: 'Instagram authorization could not be completed. Please try again.',
+  cancelled: 'Instagram authorization was cancelled. You can try again when ready.',
+  connection_failed: 'The connection could not be confirmed. Please try again.',
+  invalid_state: 'Your connection attempt expired. Please start again.',
+  meta_api_error: 'Meta could not complete the authorization. Please try again.',
+  no_accounts_found: 'No eligible Instagram Creator or Business account was found.',
+}
 
 export function ConnectInstagramPage() {
+  const params = new URLSearchParams(window.location.search)
+  const oauthError = params.get('oauth') === 'error'
+    ? oauthErrors[params.get('reason')] || 'Instagram connection failed. Please try again.'
+    : ''
+
   return (
     <main className="paper-grid flex min-h-screen flex-col bg-[#F7F4EE] px-4 py-8 text-zinc-900 sm:px-6 sm:py-12">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between">
@@ -30,8 +46,18 @@ export function ConnectInstagramPage() {
             Instagram’s official sign-in. Influexa never asks for your
             Instagram password.
           </p>
+          {oauthError && (
+            <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-800">
+              {oauthError}
+            </p>
+          )}
           <a
             href="/api/instagram/connect"
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              beginInstagramOAuth('/dashboard')
+            }}
             className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-full border border-zinc-900 bg-zinc-900 px-6 py-3.5 text-sm font-semibold text-[#F7F4EE] shadow-sm transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
           >
             Continue with Instagram

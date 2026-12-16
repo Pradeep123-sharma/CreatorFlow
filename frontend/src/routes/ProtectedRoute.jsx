@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { getCurrentUser } from '../services/authService'
 import { ApiError } from '../services/http'
-import { UnauthorizedPage } from '../pages/StatusPages'
 
 export function ProtectedRoute({ children }) {
   const [status, setStatus] = useState('loading')
@@ -19,7 +18,7 @@ export function ProtectedRoute({ children }) {
       .catch((requestError) => {
         if (!active) return
         if (requestError instanceof ApiError && requestError.status === 401) {
-          setStatus('unauthorized')
+          window.location.assign('/login')
           return
         }
         setError(requestError.message)
@@ -44,8 +43,6 @@ export function ProtectedRoute({ children }) {
       </main>
     )
   }
-
-  if (status === 'unauthorized') return <UnauthorizedPage />
 
   if (status === 'error') {
     return (

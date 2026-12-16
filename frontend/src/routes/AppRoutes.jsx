@@ -16,6 +16,16 @@ import {
   PrivacyPolicyPage,
   TermsOfServicePage,
 } from '../pages/LegalPages'
+import { AdminRoute } from '../admin/components/AdminRoute'
+import { AdminLayout } from '../admin/components/AdminLayout'
+import { AdminOverview } from '../admin/pages/AdminOverview'
+import { AdminUsers } from '../admin/pages/AdminUsers'
+import { AdminInstagramAccounts } from '../admin/pages/AdminInstagramAccounts'
+import { AdminDeliveries } from '../admin/pages/AdminDeliveries'
+import { AdminWebhooks } from '../admin/pages/AdminWebhooks'
+import { AdminCompliance } from '../admin/pages/AdminCompliance'
+import { AdminAuditLogs } from '../admin/pages/AdminAuditLogs'
+import { InstagramOAuthCallback } from '../pages/InstagramOAuthCallback'
 
 export function AppRoutes() {
   const [pathname, setPathname] = useState(window.location.pathname)
@@ -31,6 +41,7 @@ export function AppRoutes() {
 
   if (path === '/') return <LandingPage />
   if (path === '/login') return <AuthPage mode="login" />
+  if (path === '/admin/login') return <AuthPage mode="login" redirectTo="/admin" />
   if (path === '/register') return <AuthPage mode="register" />
   if (path === '/forgot-password') return <ForgotPasswordPage />
   if (path === '/reset-password') return <ResetPasswordPage />
@@ -39,15 +50,38 @@ export function AppRoutes() {
   if (path === '/privacy') return <PrivacyPolicyPage />
   if (path === '/terms') return <TermsOfServicePage />
   if (path === '/data-removal') return <DataRemovalPage />
+  if (path.startsWith('/admin')) {
+    if (path === '/admin') {
+      return (
+        <AdminRoute>
+          <AdminLayout><AdminOverview /></AdminLayout>
+        </AdminRoute>
+      )
+    }
+    const adminPages = {
+      '/admin/users': AdminUsers,
+      '/admin/instagram-accounts': AdminInstagramAccounts,
+      '/admin/deliveries': AdminDeliveries,
+      '/admin/webhooks': AdminWebhooks,
+      '/admin/compliance': AdminCompliance,
+      '/admin/audit-logs': AdminAuditLogs,
+    }
+    const AdminPage = adminPages[path]
+    if (AdminPage) {
+      return (
+        <AdminRoute>
+          <AdminLayout><AdminPage /></AdminLayout>
+        </AdminRoute>
+      )
+    }
+  }
   if (path === '/instagram') {
     const isOAuthCallback = new URLSearchParams(window.location.search).has(
       'oauth',
     )
 
     return isOAuthCallback ? (
-      <ProtectedRoute>
-        <DashboardPage initialScreen="overview" />
-      </ProtectedRoute>
+      <ProtectedRoute><InstagramOAuthCallback /></ProtectedRoute>
     ) : (
       <ProtectedRoute>
         <ConnectInstagramPage />

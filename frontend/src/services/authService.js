@@ -1,4 +1,5 @@
 import { ApiError, fetchJson, fetchJsonWithCsrf } from './http'
+import { cacheInstagramStatus, fetchInstagramStatus } from './instagramService'
 
 export async function getCsrfToken() {
   const csrf = await fetchJson('/api/auth/csrf')
@@ -11,6 +12,18 @@ export async function getCsrfToken() {
 
 export async function getCurrentUser() {
   return fetchJson('/api/auth/me', { cache: 'no-store' })
+}
+
+export async function getPostAuthDestination() {
+  const status = await fetchInstagramStatus()
+  const hasConnectedAccounts = Array.isArray(status.accounts) && status.accounts.length > 0
+  if (hasConnectedAccounts) cacheInstagramStatus(status)
+  return hasConnectedAccounts ? '/dashboard' : '/connect-instagram'
+}
+
+export function navigateAfterAuthentication(path) {
+  window.history.replaceState({ authenticated: true }, '', path)
+  window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
 export async function registerAccount(email, password, csrf) {
