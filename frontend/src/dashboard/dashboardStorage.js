@@ -1,4 +1,4 @@
-const STORAGE_VERSION = 1
+const STORAGE_VERSION = 2
 
 function getStorageKey(email) {
   return `influexa.dashboard.${encodeURIComponent(email)}`
@@ -8,6 +8,7 @@ function createEmptyWorkspace() {
   return {
     version: STORAGE_VERSION,
     templates: [],
+    onboarding: { dmSentObserved: false, dismissed: false },
   }
 }
 
@@ -26,6 +27,10 @@ export function loadWorkspace(email) {
     return {
       version: STORAGE_VERSION,
       templates: Array.isArray(workspace.templates) ? workspace.templates : [],
+      onboarding: {
+        dmSentObserved: workspace.onboarding?.dmSentObserved === true,
+        dismissed: workspace.onboarding?.dismissed === true,
+      },
     }
   } catch {
     throw new Error(
@@ -40,6 +45,10 @@ export function saveWorkspace(email, workspace) {
     JSON.stringify({
       version: STORAGE_VERSION,
       templates: Array.isArray(workspace.templates) ? workspace.templates : [],
+      onboarding: {
+        dmSentObserved: workspace.onboarding?.dmSentObserved === true,
+        dismissed: workspace.onboarding?.dismissed === true,
+      },
     }),
   )
 }

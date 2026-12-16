@@ -10,13 +10,8 @@ export function Footer() {
           <div className="col-span-2 space-y-4">
             <BrandLogo />
             <p className="text-sm text-zinc-600 max-w-xs leading-relaxed">
-              Editorial-grade Instagram DM automation for creators, educators,
-              and boutique brands. Official Meta Graph API partner.
+              Instagram keyword automation for connected posts and direct messages.
             </p>
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-700">
-              <span className="w-2 h-2 rounded-full bg-emerald-600" />
-              All Graph API systems operational
-            </div>
           </div>
 
           {FOOTER_COLUMNS.map((col) => (

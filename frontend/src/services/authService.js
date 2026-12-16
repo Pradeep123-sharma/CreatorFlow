@@ -14,7 +14,7 @@ export async function getCurrentUser() {
 }
 
 export async function registerAccount(email, password, csrf) {
-  await fetchJsonWithCsrf('/api/auth/register', {
+  return fetchJsonWithCsrf('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
@@ -53,4 +53,36 @@ export async function signOut() {
       'X-Requested-With': 'XMLHttpRequest',
     },
   })
+}
+
+export async function resendVerificationEmail(email, csrf) {
+  return fetchJsonWithCsrf('/api/auth/resend-verification', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  }, csrf)
+}
+
+export async function verifyEmailToken(token, csrf) {
+  return fetchJsonWithCsrf('/api/auth/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  }, csrf)
+}
+
+export async function forgotPassword(email, csrf) {
+  return fetchJsonWithCsrf('/api/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  }, csrf)
+}
+
+export async function resetPassword(token, password, csrf) {
+  return fetchJsonWithCsrf('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, password }),
+  }, csrf)
 }

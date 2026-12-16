@@ -9,6 +9,7 @@ import { ProtectedRoute } from './ProtectedRoute'
 import {
   ForgotPasswordPage,
   ResetPasswordPage,
+  VerifyEmailPage,
 } from '../pages/PasswordRecoveryPages'
 import {
   DataRemovalPage,
@@ -33,6 +34,7 @@ export function AppRoutes() {
   if (path === '/register') return <AuthPage mode="register" />
   if (path === '/forgot-password') return <ForgotPasswordPage />
   if (path === '/reset-password') return <ResetPasswordPage />
+  if (path === '/verify-email') return <VerifyEmailPage />
   if (path === '/unauthorized') return <UnauthorizedPage />
   if (path === '/privacy') return <PrivacyPolicyPage />
   if (path === '/terms') return <TermsOfServicePage />

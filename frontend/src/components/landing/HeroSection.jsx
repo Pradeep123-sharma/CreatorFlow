@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, ShieldCheck, Star } from 'lucide-react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Container } from '../ui/Container'
@@ -16,15 +16,13 @@ export function HeroSection({ onOpenAuth }) {
             </Badge>
 
             <h1 className="font-editorial text-5xl sm:text-6xl lg:text-[72px] tracking-tight leading-[1.01] text-zinc-950 font-normal">
-              DMs that feel{' '}
-              <span className="italic text-emerald-700">human</span>, running on
-              autopilot.
+              Instagram DMs that respond{' '}
+              <span className="italic text-emerald-700">automatically</span>.
             </h1>
 
             <p className="text-base sm:text-lg text-zinc-600 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Skip the sprawling flowcharts. Influexa turns Reel comments,
-              Story replies, and inbox keywords into warm, instant messages that
-              deliver links, capture emails, and drive sales.
+              Connect your Instagram account and create keyword-based DM replies
+              for your posts. Start a simple automation without complex flowcharts.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start pt-1">
@@ -44,16 +42,8 @@ export function HeroSection({ onOpenAuth }) {
             {/* Trust Strip */}
             <div className="pt-5 border-t border-zinc-200/80 flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-3 text-xs text-zinc-600 font-medium">
               <span className="inline-flex items-center gap-1.5">
-                <Star className="w-3.5 h-3.5 fill-emerald-700 text-emerald-700" />
-                4.9/5 from 3,200+ creators
-              </span>
-              <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
                 Official Meta Graph API
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                1,000 free DMs every month
               </span>
             </div>
           </div>

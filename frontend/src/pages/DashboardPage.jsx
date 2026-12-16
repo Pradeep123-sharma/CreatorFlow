@@ -278,7 +278,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   const [deliveryRetry, setDeliveryRetry] = useState(0)
   const [isLoadingDeliveries, setIsLoadingDeliveries] = useState(false)
   const [deliveryError, setDeliveryError] = useState('')
-  const [workspace, setWorkspace] = useState({ templates: [] })
+  const [workspace, setWorkspace] = useState({
+    templates: [],
+    onboarding: { dmSentObserved: false, dismissed: false },
+  })
   const [activeScreen, setActiveScreen] = useState(initialScreen)
   const [editingAutomation, setEditingAutomation] = useState(null)
   const [builderInitialMessage, setBuilderInitialMessage] = useState('')
@@ -366,7 +369,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
         setAccounts(result.accounts)
         setSummary(result.summary)
         setAutomations(rules)
-        setWorkspace({ templates: savedWorkspace.templates })
+        setWorkspace({
+          templates: savedWorkspace.templates,
+          onboarding: savedWorkspace.onboarding,
+        })
       } catch (loadError) {
         if (cancelled) return
         if (
@@ -398,7 +404,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
         if (!user?.email) {
           throw new Error('Your account could not be identified. Please sign in again.')
         }
-        saveWorkspace(user.email, { templates: nextWorkspace.templates })
+        saveWorkspace(user.email, {
+          templates: nextWorkspace.templates,
+          onboarding: nextWorkspace.onboarding,
+        })
         setWorkspace(nextWorkspace)
         setActionError('')
         setSuccessMessage(message)
@@ -414,6 +423,22 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     },
     [user],
   )
+
+  const updateOnboarding = useCallback((updates) => {
+    if (!user?.email) return
+    const nextWorkspace = {
+      ...workspace,
+      onboarding: { ...workspace.onboarding, ...updates },
+    }
+    saveWorkspace(user.email, nextWorkspace)
+    setWorkspace(nextWorkspace)
+  }, [user, workspace])
+
+  const handleDmSentObserved = useCallback(() => {
+    if (!workspace.onboarding?.dmSentObserved) {
+      updateOnboarding({ dmSentObserved: true })
+    }
+  }, [updateOnboarding, workspace.onboarding?.dmSentObserved])
 
   const refreshAccounts = async () => {
     setIsRefreshing(true)
@@ -763,6 +788,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
             user={user}
             accounts={accounts}
             summary={summary}
+            automations={automations}
+            workspace={workspace}
+            onOnboardingDismiss={() => updateOnboarding({ dismissed: true })}
+            onDmSentObserved={handleDmSentObserved}
             onNavigate={navigate}
           />
         )

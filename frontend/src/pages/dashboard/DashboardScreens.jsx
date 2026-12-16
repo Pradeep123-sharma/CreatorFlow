@@ -29,6 +29,7 @@ import {
   Toggle,
 } from '../../components/dashboard/DashboardPrimitives'
 import { LiveActivityFeed } from '../../components/dashboard/LiveActivityFeed'
+import { OnboardingChecklist } from '../../components/dashboard/OnboardingChecklist'
 import { getMonthlyUsage } from '../../services/usageService'
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -91,7 +92,16 @@ function MetricCard({ label, value, note, icon: Icon, tone }) {
   )
 }
 
-export function OverviewScreen({ user, accounts, summary, onNavigate }) {
+export function OverviewScreen({
+  user,
+  accounts,
+  summary,
+  automations,
+  workspace,
+  onOnboardingDismiss,
+  onDmSentObserved,
+  onNavigate,
+}) {
   const [liveUsage, setLiveUsage] = useState(null)
   const onUsageUpdate = useCallback((usage) => setLiveUsage(usage), [])
   const liveUsageMatchesAccounts =
@@ -120,6 +130,15 @@ export function OverviewScreen({ user, accounts, summary, onNavigate }) {
             New automation
           </CreateAction>
         }
+      />
+
+      <OnboardingChecklist
+        accounts={accounts}
+        automations={automations}
+        dmSentObserved={workspace?.onboarding?.dmSentObserved === true}
+        workspace={workspace}
+        onDismiss={onOnboardingDismiss}
+        onNavigate={onNavigate}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -183,7 +202,10 @@ export function OverviewScreen({ user, accounts, summary, onNavigate }) {
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
-        <LiveActivityFeed onUsageUpdate={onUsageUpdate} />
+        <LiveActivityFeed
+          onUsageUpdate={onUsageUpdate}
+          onActivity={onDmSentObserved}
+        />
         <Panel
           title="A good place to start"
           description="Create a supported comment keyword rule for a connected account."

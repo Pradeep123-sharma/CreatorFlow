@@ -47,6 +47,7 @@ export function LiveActivityFeed({
   expanded = false,
   className = '',
   onUsageUpdate,
+  onActivity,
 }) {
   const [activities, setActivities] = useState([])
   const [isLoading, setIsLoading] = useState(true)
@@ -68,6 +69,9 @@ export function LiveActivityFeed({
         const result = await fetchActivityFeed({ limit: expanded ? 100 : 10 })
         if (cancelled) return
         setActivities((current) => mergeActivities(current, result.items || []))
+        for (const activity of result.items || []) {
+          if (activity.eventType === 'DM_SENT') onActivity?.(activity)
+        }
         if (result.currentMonth) {
           onUsageUpdate?.({
             currentMonth: result.currentMonth,
@@ -94,6 +98,9 @@ export function LiveActivityFeed({
         try {
           const snapshot = JSON.parse(event.data)
           setActivities((current) => mergeActivities(current, snapshot.items || []))
+          for (const activity of snapshot.items || []) {
+            if (activity.eventType === 'DM_SENT') onActivity?.(activity)
+          }
           if (snapshot.currentMonth) {
             onUsageUpdate?.({
               currentMonth: snapshot.currentMonth,
@@ -111,6 +118,7 @@ export function LiveActivityFeed({
         try {
           const activity = JSON.parse(event.data)
           setActivities((current) => mergeActivities(current, [activity]))
+          if (activity.eventType === 'DM_SENT') onActivity?.(activity)
         } catch {
           setError('An activity update could not be read.')
         }
@@ -150,7 +158,7 @@ export function LiveActivityFeed({
       cancelled = true
       eventSource?.close()
     }
-  }, [expanded, onUsageUpdate, retryKey])
+  }, [expanded, onActivity, onUsageUpdate, retryKey])
 
   const connectionLabel = useMemo(() => {
     if (connection === 'connected') return 'Live'

@@ -4,9 +4,9 @@ import { BrandLogo } from '../components/ui/BrandLogo'
 import {
   getCsrfToken,
   registerAccount,
+  resendVerificationEmail,
   signIn,
 } from '../services/authService'
-import { fetchInstagramStatus } from '../services/instagramService'
 
 export function AuthPage({ mode }) {
   const isRegister = mode === 'register'
@@ -17,6 +17,9 @@ export function AuthPage({ mode }) {
   const [isConfirmPasswordVisible, setIsConfirmPasswordVisible] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState('')
+  const [resendNotice, setResendNotice] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -25,22 +28,93 @@ export function AuthPage({ mode }) {
       setError('Passwords do not match.')
       return
     }
+    if (isRegister && password.length < 8) {
+      setError('Use at least 8 characters.')
+      return
+    }
+    if (isRegister && new TextEncoder().encode(password).length > 72) {
+      setError('Password must be 72 bytes or fewer.')
+      return
+    }
     setIsSubmitting(true)
 
     try {
       const csrf = await getCsrfToken()
       if (isRegister) {
-        await registerAccount(email.trim(), password, csrf)
+        const result = await registerAccount(email.trim(), password, csrf)
+        if (result?.verificationRequired !== false) {
+          setPendingVerificationEmail(email.trim().toLowerCase())
+          setIsSubmitting(false)
+          return
+        }
+      } else {
+        await signIn(email.trim(), password, csrf)
+        window.location.assign('/dashboard')
+        return
       }
-      await signIn(email.trim(), password, csrf)
-      const instagramStatus = await fetchInstagramStatus()
-      window.location.assign(
-        instagramStatus.connected ? '/dashboard' : '/connect-instagram',
-      )
     } catch (submitError) {
-      setError(submitError.message)
+      if (submitError.status === 403 && submitError.code === 'EMAIL_NOT_VERIFIED') {
+        setPendingVerificationEmail(email.trim().toLowerCase())
+        setError('')
+      } else {
+        setError(submitError.message)
+      }
       setIsSubmitting(false)
     }
+  }
+
+  const handleResend = async () => {
+    if (!pendingVerificationEmail || resendCooldown > 0) return
+    setIsSubmitting(true)
+    setResendNotice('')
+    setError('')
+    try {
+      const csrf = await getCsrfToken()
+      await resendVerificationEmail(pendingVerificationEmail, csrf)
+      setResendNotice('If an unverified account exists for that email, a verification link has been sent.')
+      setResendCooldown(60)
+      const timer = window.setInterval(() => {
+        setResendCooldown((current) => {
+          if (current <= 1) {
+            window.clearInterval(timer)
+            return 0
+          }
+          return current - 1
+        })
+      }, 1000)
+    } catch (resendError) {
+      setError(resendError.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  if (pendingVerificationEmail) {
+    return (
+      <main className="paper-grid min-h-screen bg-[#F7F4EE] px-4 py-8 text-zinc-900 sm:px-6 sm:py-12">
+        <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-lg items-center">
+          <section className="w-full rounded-3xl border border-zinc-200/80 bg-[#FAF9F6] p-6 text-center shadow-[0_24px_70px_rgba(24,24,27,0.09)] sm:p-9">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">Check your inbox</p>
+            <h1 className="mt-2 font-editorial text-4xl text-zinc-950">Verify your email</h1>
+            <p className="mt-3 text-sm leading-6 text-zinc-600">
+              We sent a verification link to <strong>{pendingVerificationEmail}</strong>. Open the link to activate your account.
+            </p>
+            {(resendNotice || error) && (
+              <p role={error ? 'alert' : 'status'} className={`mt-5 rounded-xl border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
+                {error || resendNotice}
+              </p>
+            )}
+            <button type="button" disabled={isSubmitting || resendCooldown > 0} onClick={handleResend} className="mt-6 w-full rounded-full bg-zinc-900 px-6 py-3.5 text-sm font-semibold text-[#F7F4EE] disabled:opacity-60">
+              {resendCooldown > 0 ? `Resend available in ${resendCooldown}s` : 'Resend verification email'}
+            </button>
+            <a href="/login" className="mt-5 inline-block text-sm font-semibold text-emerald-800 underline-offset-4 hover:underline">Back to login</a>
+          </section>
+        </div>
+      </main>
+    )
   }
 
   return (

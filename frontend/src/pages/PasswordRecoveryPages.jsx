@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,6 +9,12 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { BrandLogo } from '../components/ui/BrandLogo'
+import {
+  forgotPassword,
+  getCsrfToken,
+  resetPassword,
+  verifyEmailToken,
+} from '../services/authService'
 
 function PasswordRecoveryLayout({
   icon: Icon,
@@ -62,12 +68,23 @@ function PasswordRecoveryLayout({
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    setNotice(
-      'Password recovery is not connected yet. No reset email has been sent.',
-    )
+    setNotice('')
+    setError('')
+    setIsSubmitting(true)
+    try {
+      const csrf = await getCsrfToken()
+      await forgotPassword(email, csrf)
+      setNotice('If an account exists for that email, a password reset link has been sent.')
+    } catch (submitError) {
+      setError(submitError.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -98,20 +115,25 @@ export function ForgotPasswordPage() {
           />
         </div>
 
-        {notice && (
+        {(notice || error) && (
           <p
-            role="status"
-            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-5 text-amber-900"
+            role={error ? 'alert' : 'status'}
+            className={`rounded-xl border px-4 py-3 text-sm leading-5 ${
+              error
+                ? 'border-red-200 bg-red-50 text-red-800'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            }`}
           >
-            {notice}
+            {error || notice}
           </p>
         )}
 
         <button
           type="submit"
+          disabled={isSubmitting}
           className="flex w-full items-center justify-center gap-2 rounded-full border border-zinc-900 bg-zinc-900 px-6 py-3.5 text-sm font-semibold text-[#F7F4EE] shadow-sm transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
         >
-          Send reset link
+          {isSubmitting ? 'Sending…' : 'Send reset link'}
           <ArrowRight className="h-4 w-4" />
         </button>
       </form>
@@ -129,6 +151,66 @@ export function ForgotPasswordPage() {
   )
 }
 
+export function VerifyEmailPage() {
+  const [status, setStatus] = useState('loading')
+  const [message, setMessage] = useState('Verifying your email…')
+
+  useEffect(() => {
+    let cancelled = false
+    async function verify() {
+      const token = new URLSearchParams(window.location.search).get('token')
+      if (!token) {
+        setStatus('invalid')
+        setMessage('This verification link is missing its token.')
+        return
+      }
+      try {
+        const csrf = await getCsrfToken()
+        const result = await verifyEmailToken(token, csrf)
+        if (!cancelled) {
+          setStatus('verified')
+          setMessage(result.message || 'Email verified successfully. You can now log in.')
+        }
+      } catch (verifyError) {
+        if (cancelled) return
+        setStatus('invalid')
+        setMessage(verifyError.message || 'This verification link is invalid or has expired.')
+      }
+    }
+    verify()
+    return () => { cancelled = true }
+  }, [])
+
+  return (
+    <PasswordRecoveryLayout
+      icon={ShieldCheck}
+      eyebrow="Email verification"
+      title={status === 'verified' ? 'Email verified' : status === 'loading' ? 'Verifying email' : 'Link unavailable'}
+      description={message}
+    >
+      {status === 'verified' ? (
+        <a href="/login" className="flex w-full items-center justify-center gap-2 rounded-full bg-zinc-900 px-6 py-3.5 text-sm font-semibold text-[#F7F4EE]">
+          Continue to login
+          <ArrowRight className="h-4 w-4" />
+        </a>
+      ) : status === 'invalid' ? (
+        <div className="space-y-3">
+          <a href="/login" className="flex w-full items-center justify-center gap-2 rounded-full bg-zinc-900 px-6 py-3.5 text-sm font-semibold text-[#F7F4EE]">
+            Go to login
+          </a>
+          <a href="/register" className="block text-center text-sm font-semibold text-emerald-800 underline-offset-4 hover:underline">
+            Create another account
+          </a>
+        </div>
+      ) : (
+        <div className="h-2 overflow-hidden rounded-full bg-zinc-200">
+          <div className="h-full w-1/2 animate-pulse rounded-full bg-emerald-700" />
+        </div>
+      )}
+    </PasswordRecoveryLayout>
+  )
+}
+
 export function ResetPasswordPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -137,11 +219,12 @@ export function ResetPasswordPage() {
     useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const hasResetToken = Boolean(
     new URLSearchParams(window.location.search).get('token'),
   )
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
     setNotice('')
@@ -155,10 +238,25 @@ export function ResetPasswordPage() {
       setError('Passwords do not match.')
       return
     }
-
-    setNotice(
-      'Password reset is not connected yet. Your password has not been changed.',
-    )
+    if (password.length < 8) {
+      setError('Use at least 8 characters.')
+      return
+    }
+    if (new TextEncoder().encode(password).length > 72) {
+      setError('Password must be 72 bytes or fewer.')
+      return
+    }
+    setIsSubmitting(true)
+    try {
+      const csrf = await getCsrfToken()
+      const token = new URLSearchParams(window.location.search).get('token')
+      const result = await resetPassword(token, password, csrf)
+      setNotice(result.message || 'Password reset successfully. You can now log in.')
+    } catch (submitError) {
+      setError(submitError.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -263,9 +361,10 @@ export function ResetPasswordPage() {
 
         <button
           type="submit"
+          disabled={isSubmitting || Boolean(notice)}
           className="flex w-full items-center justify-center gap-2 rounded-full border border-zinc-900 bg-zinc-900 px-6 py-3.5 text-sm font-semibold text-[#F7F4EE] shadow-sm transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
         >
-          Reset password
+          {isSubmitting ? 'Resetting…' : notice ? 'Password reset' : 'Reset password'}
           <ArrowRight className="h-4 w-4" />
         </button>
       </form>

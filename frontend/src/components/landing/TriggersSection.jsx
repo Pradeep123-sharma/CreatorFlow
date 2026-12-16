@@ -20,12 +20,6 @@ export function TriggersSection() {
           highlight="ask for your link"
           description="Attach an editorial DM reply to a single Reel, a carousel post, your Stories, or direct messages—built cleanly on Meta’s official API."
           align="left"
-          action={
-            <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#F7F4EE] border border-zinc-200 text-xs font-medium text-zinc-700">
-              <span className="w-2 h-2 rounded-full bg-emerald-600" />
-              0.4s average dispatch
-            </span>
-          }
         />
 
         <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">

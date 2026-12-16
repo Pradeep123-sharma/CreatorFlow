@@ -1,9 +1,6 @@
 export const NAV_ITEMS = [
   { label: 'Triggers', href: '#triggers' },
   { label: 'Playbooks', href: '#playbooks' },
-  { label: 'Who It’s For', href: '#audience' },
-  { label: 'Capabilities', href: '#capabilities' },
-  { label: 'Pricing', href: '#pricing' },
   { label: 'FAQ', href: '#faq' },
 ]
 
@@ -80,7 +77,7 @@ export const TRIGGER_SURFACES = [
     surface: 'Instagram Reels',
     title: 'Reel comments that spark conversations',
     description:
-      'Turn viral spikes into structured DMs in under a second—while rotating up to 5 natural public comment replies.',
+      'Send an Instagram DM when a connected post receives a matching comment.',
     keyword: 'PRESETS',
     previewUser: '@elena.frames',
     previewReply: 'Sent to your DMs! Check requests ✨',
@@ -133,75 +130,32 @@ export const PLAYBOOKS = [
     dmAction: 'Open Gear Guide',
   },
   {
-    id: 'emails',
-    tag: 'Lead Magnet',
+    id: 'resources',
+    tag: 'Resources',
     tone: 'amber',
     keyword: 'GUIDE',
-    title: 'Collect emails inside chat',
+    title: 'Share a resource in DMs',
     description:
-      'Ask for an email address conversationally before unlocking your PDF, Notion template, or newsletter.',
+      'Send a guide or useful resource from a comment-triggered conversation.',
     commenter: '@lena.writes',
     commentText: 'GUIDE',
-    dmHeadline: 'Email captured: lena@studio.io',
-    dmSub: 'Synced to Contacts CRM & CSV',
-    dmAction: 'Unlock Free PDF',
+    dmHeadline: 'Your free creator guide',
+    dmSub: 'Delivered directly in Instagram',
+    dmAction: 'Open Resource',
   },
   {
-    id: 'coupons',
-    tag: 'Commerce',
+    id: 'keywords',
+    tag: 'DM replies',
     tone: 'rose',
-    keyword: 'PEACH15',
-    title: 'Deliver private discount codes',
+    keyword: 'PRICE',
+    title: 'Answer keyword questions',
     description:
-      'Reward engaged commenters with single-click promo codes and direct product checkout links.',
+      'Use a matching keyword to send consistent information about your offer or service.',
     commenter: '@hannah.b',
-    commentText: 'Need that code!',
-    dmHeadline: 'Code: STUDIO15',
-    dmSub: '15% off your first capsule order',
-    dmAction: 'Apply at Checkout',
-  },
-  {
-    id: 'calls',
-    tag: 'Coaching',
-    tone: 'indigo',
-    keyword: 'COACH',
-    title: 'Qualify & book discovery calls',
-    description:
-      'Send a brief warm greeting and two qualifier questions before sharing your private booking link.',
-    commenter: '@devon.fit',
-    commentText: 'COACH info?',
-    dmHeadline: '1:1 Strategy Session',
-    dmSub: '20-min fit check • Calendly',
-    dmAction: 'Choose a Time',
-  },
-  {
-    id: 'giveaways',
-    tag: 'Community',
-    tone: 'emerald',
-    keyword: 'WIN',
-    title: 'Run calm, compliant giveaways',
-    description:
-      'Confirm entries automatically via DM, share giveaway rules, and notify winners without manual sorting.',
-    commenter: '@mila.home',
-    commentText: 'WIN ✨',
-    dmHeadline: 'Entry Confirmed #418',
-    dmSub: 'Winners announced Friday at 5pm',
-    dmAction: 'Read Official Rules',
-  },
-  {
-    id: 'followers',
-    tag: 'Growth',
-    tone: 'amber',
-    keyword: 'FOLLOW',
-    title: 'Prompt follows before delivery',
-    description:
-      'Send a friendly follow nudge with an “I’m following” tap button before revealing your bonus resource.',
-    commenter: '@tomas.r',
-    commentText: 'Send the template!',
-    dmHeadline: 'One quick step first',
-    dmSub: 'Tap below once you follow @sara.lin',
-    dmAction: 'I’m Following — Unlock',
-    disclosure: 'Soft creator prompt — we never run invasive follow-scraping checks.',
+    commentText: 'PRICE',
+    dmHeadline: 'Here is the product information',
+    dmSub: 'Your configured DM reply',
+    dmAction: 'View Details',
   },
 ]
 
@@ -489,12 +443,12 @@ export const FAQ_ITEMS = [
   {
     question: 'How does Influexa compare to ManyChat or other DM tools?',
     answer:
-      'Traditional tools are built around dense multi-channel node builders and often charge extra as your contact count grows. Influexa focuses 100% on calm, high-converting Instagram automations with unlimited flows even on the Free plan and flat monthly pricing.',
+      'Influexa focuses on a focused Instagram workflow: connect an account, create a comment or DM keyword rule, and review successful deliveries.',
   },
   {
     question: 'Can I collect email addresses directly inside Instagram DMs?',
     answer:
-      'Yes—with Email Gate on Studio Pro and Atelier Agency, Influexa asks commenters for their email inside the DM conversation before delivering your link or download. Every email is stored in your Contacts CRM and ready for CSV export.',
+      'Email capture is not currently available in the Influexa product.',
   },
   {
     question: 'Will automated replies look robotic or spammy?',
@@ -504,7 +458,7 @@ export const FAQ_ITEMS = [
   {
     question: 'What is Rewind and when should I use it?',
     answer:
-      'If a Reel takes off before you set up an automation, Rewind lets you retroactively send your DM flow to people who already commented on that post—recovering missed clicks and leads automatically.',
+      'Rewind and retroactive delivery are not currently available.',
   },
   {
     question: 'Which Instagram account types are supported?',
@@ -519,28 +473,15 @@ export const FOOTER_COLUMNS = [
     links: [
       { label: 'Reel Comment Triggers', href: '#triggers' },
       { label: 'Story Reply Flows', href: '#triggers' },
-      { label: 'Email Gate & CRM', href: '#capabilities' },
-      { label: 'Rewind Recovery', href: '#capabilities' },
-      { label: 'Pricing', href: '#pricing' },
+      { label: 'FAQ', href: '#faq' },
     ],
   },
   {
     heading: 'Playbooks',
     links: [
       { label: 'Send Links in DMs', href: '#playbooks' },
-      { label: 'Lead Magnet Drops', href: '#playbooks' },
-      { label: 'Discount Codes', href: '#playbooks' },
-      { label: 'Discovery Call Booking', href: '#playbooks' },
-      { label: 'Giveaway Flows', href: '#playbooks' },
-    ],
-  },
-  {
-    heading: 'Who It’s For',
-    links: [
-      { label: 'Solo Creators', href: '#audience' },
-      { label: 'Boutique Brands', href: '#audience' },
-      { label: 'Studios & Agencies', href: '#audience' },
-      { label: 'Creator Stories', href: '#stories' },
+      { label: 'Resource Sharing', href: '#playbooks' },
+      { label: 'Keyword Replies', href: '#playbooks' },
     ],
   },
   {
