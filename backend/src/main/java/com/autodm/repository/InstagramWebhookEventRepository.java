@@ -3,12 +3,16 @@ package com.autodm.repository;
 
 import com.autodm.entity.InstagramWebhookEvent;
 import com.autodm.enums.WebhookEventStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 public interface InstagramWebhookEventRepository
@@ -111,4 +115,52 @@ public interface InstagramWebhookEventRepository
         WebhookEventStatus getStatus();
         long getTotal();
     }
+
+    @Query("""
+        SELECT e.status AS status, COUNT(e) AS total
+        FROM InstagramWebhookEvent e
+        GROUP BY e.status
+        """)
+    List<StatusCountProjection> countGroupedByStatus();
+
+    @EntityGraph(attributePaths = {"user", "instagramAccount"})
+    @Query("""
+        SELECT e
+        FROM InstagramWebhookEvent e
+        LEFT JOIN e.user u
+        LEFT JOIN e.instagramAccount acc
+        WHERE (:status IS NULL OR e.status = :status)
+          AND (
+                :search IS NULL
+                OR e.commentId LIKE CONCAT(:search, '%')
+                OR LOWER(e.commenterUsername) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR e.lastErrorCode LIKE CONCAT(UPPER(:search), '%')
+                OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(acc.username) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+        ORDER BY e.createdAt DESC, e.id DESC
+        """)
+    Page<InstagramWebhookEvent> findAdminEvents(
+            @Param("status") WebhookEventStatus status,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
+    @Modifying
+    @Query("""
+        UPDATE InstagramWebhookEvent e
+        SET e.status = com.autodm.enums.WebhookEventStatus.PENDING,
+            e.retryCount = 0,
+            e.nextAttemptAt = :now,
+            e.lockedUntil = null,
+            e.lockedBy = null,
+            e.processedAt = null,
+            e.lastErrorCode = null
+        WHERE e.id = :eventId
+          AND e.status = com.autodm.enums.WebhookEventStatus.FAILED
+        """)
+    int requeueFailedEvent(
+            @Param("eventId") Long eventId,
+            @Param("now") Instant now
+    );
 }

@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -117,6 +118,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/meta/deauthorize", "/api/meta/data-deletion").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/meta/data-deletion/status").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/instagram/oauth/callback").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
         );
 
@@ -131,6 +133,13 @@ public class SecurityConfig {
                         new LoginUrlAuthenticationEntryPoint("/login"),
                         AnyRequestMatcher.INSTANCE
                 )
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    if (isApiRequest(request)) {
+                        writeJsonError(response, HttpStatus.FORBIDDEN, "Access denied");
+                    } else {
+                        response.sendError(HttpStatus.FORBIDDEN.value(), "Access denied");
+                    }
+                })
         );
 
 
@@ -149,8 +158,15 @@ public class SecurityConfig {
                 })
                 .failureHandler((request, response, exception) -> {
                     boolean unverified = exception instanceof DisabledException;
+                    boolean suspended = exception instanceof LockedException;
                     if (isApiRequest(request)) {
-                        if (unverified) {
+                        if (suspended) {
+                            writeJson(
+                                    response,
+                                    HttpStatus.FORBIDDEN,
+                                    "{\"message\":\"Your account has been suspended. Please contact support.\",\"code\":\"ACCOUNT_SUSPENDED\"}"
+                            );
+                        } else if (unverified) {
                             writeJson(
                                     response,
                                     HttpStatus.FORBIDDEN,
@@ -160,7 +176,11 @@ public class SecurityConfig {
                             writeJsonError(response, HttpStatus.UNAUTHORIZED, "Invalid email or password");
                         }
                     } else {
-                        response.sendRedirect(unverified ? "/login?error=unverified" : "/login?error");
+                        if (suspended) {
+                            response.sendRedirect("/login?error=suspended");
+                        } else {
+                            response.sendRedirect(unverified ? "/login?error=unverified" : "/login?error");
+                        }
                     }
                 })
                 .permitAll()

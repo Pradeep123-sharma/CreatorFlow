@@ -1,10 +1,12 @@
 package com.autodm.service;
 
+import com.autodm.config.AdminBootstrapRunner;
 import com.autodm.dto.EmailMessage;
 import com.autodm.dto.RegisterRequest;
 import com.autodm.entity.AuthActionToken;
 import com.autodm.entity.AuthActionTokenType;
 import com.autodm.entity.User;
+import com.autodm.entity.UserRole;
 import com.autodm.repository.AuthActionTokenRepository;
 import com.autodm.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -49,6 +52,7 @@ public class AuthService {
     private final long emailVerificationTtlMinutes;
     private final long passwordResetTtlMinutes;
     private final long resendCooldownSeconds;
+    private final List<String> bootstrapAdminEmails;
 
     @Autowired
     public AuthService(
@@ -61,7 +65,8 @@ public class AuthService {
             @Value("${app.auth.require-email-verification:true}") boolean requireEmailVerification,
             @Value("${app.auth.email-verification-ttl-minutes:1440}") long emailVerificationTtlMinutes,
             @Value("${app.auth.password-reset-ttl-minutes:30}") long passwordResetTtlMinutes,
-            @Value("${app.auth.resend-cooldown-seconds:60}") long resendCooldownSeconds
+            @Value("${app.auth.resend-cooldown-seconds:60}") long resendCooldownSeconds,
+            @Value("${app.admin.bootstrap-emails:}") String bootstrapAdminEmailsCsv
     ) {
         this(
                 userRepository,
@@ -74,7 +79,8 @@ public class AuthService {
                 requireEmailVerification,
                 emailVerificationTtlMinutes,
                 passwordResetTtlMinutes,
-                resendCooldownSeconds
+                resendCooldownSeconds,
+                AdminBootstrapRunner.parseEmails(bootstrapAdminEmailsCsv)
         );
     }
 
@@ -91,6 +97,36 @@ public class AuthService {
             long passwordResetTtlMinutes,
             long resendCooldownSeconds
     ) {
+        this(
+                userRepository,
+                tokenRepository,
+                passwordEncoder,
+                transactionalEmailService,
+                emailTemplateService,
+                transactionTemplate,
+                clock,
+                requireEmailVerification,
+                emailVerificationTtlMinutes,
+                passwordResetTtlMinutes,
+                resendCooldownSeconds,
+                List.of()
+        );
+    }
+
+    AuthService(
+            UserRepository userRepository,
+            AuthActionTokenRepository tokenRepository,
+            PasswordEncoder passwordEncoder,
+            TransactionalEmailService transactionalEmailService,
+            EmailTemplateService emailTemplateService,
+            TransactionTemplate transactionTemplate,
+            Clock clock,
+            boolean requireEmailVerification,
+            long emailVerificationTtlMinutes,
+            long passwordResetTtlMinutes,
+            long resendCooldownSeconds,
+            List<String> bootstrapAdminEmails
+    ) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -102,6 +138,7 @@ public class AuthService {
         this.emailVerificationTtlMinutes = Math.max(1L, emailVerificationTtlMinutes);
         this.passwordResetTtlMinutes = Math.max(1L, passwordResetTtlMinutes);
         this.resendCooldownSeconds = Math.max(0L, resendCooldownSeconds);
+        this.bootstrapAdminEmails = bootstrapAdminEmails == null ? List.of() : bootstrapAdminEmails;
     }
 
     public record RegisterResult(boolean verificationRequired, boolean emailSent) {}
@@ -207,8 +244,12 @@ public class AuthService {
         if (!user.isEmailVerified()) {
             user.setEmailVerified(true);
             user.setEmailVerifiedAt(now);
-            userRepository.save(user);
         }
+        if (bootstrapAdminEmails.contains(user.getEmail()) && user.getRole() != UserRole.ADMIN) {
+            user.setRole(UserRole.ADMIN);
+            log.info("Promoted bootstrap admin user {} on email verification", user.getEmail());
+        }
+        userRepository.save(user);
         tokenRepository.invalidateActiveTokens(user.getId(), AuthActionTokenType.EMAIL_VERIFICATION, now);
 
         return new VerifyEmailResult(true, "Email verified successfully. You can now log in.");

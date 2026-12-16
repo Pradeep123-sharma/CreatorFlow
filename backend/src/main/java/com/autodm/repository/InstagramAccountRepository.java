@@ -1,6 +1,8 @@
 package com.autodm.repository;
 
 import com.autodm.entity.InstagramAccount;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -69,4 +71,43 @@ public interface InstagramAccountRepository
         Long getAccountId();
         Long getUserId();
     }
+
+    long countByTokenExpiresAtIsNotNullAndTokenExpiresAtBefore(Instant cutoff);
+
+    long countByTokenRefreshErrorIsNotNull();
+
+    @Query("""
+            SELECT a.user.id AS userId, COUNT(a) AS total
+            FROM InstagramAccount a
+            WHERE a.user.id IN :userIds
+            GROUP BY a.user.id
+            """)
+    List<UserAccountCountProjection> countAccountsByUserIds(@Param("userIds") Collection<Long> userIds);
+
+    interface UserAccountCountProjection {
+        Long getUserId();
+        long getTotal();
+    }
+
+    @EntityGraph(attributePaths = {"user"})
+    @Query("""
+            SELECT a
+            FROM InstagramAccount a
+            WHERE (:search IS NULL
+                   OR LOWER(a.username) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR a.igUserId LIKE CONCAT(:search, '%')
+                   OR LOWER(a.user.email) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (
+                    :health = 'ALL'
+                    OR (:health = 'ERROR' AND a.tokenRefreshError IS NOT NULL)
+                    OR (:health = 'EXPIRING' AND a.tokenExpiresAt IS NOT NULL AND a.tokenExpiresAt <= :expiringBefore)
+                  )
+            ORDER BY a.createdAt DESC, a.id DESC
+            """)
+    Page<InstagramAccount> findAdminAccounts(
+            @Param("search") String search,
+            @Param("health") String health,
+            @Param("expiringBefore") Instant expiringBefore,
+            Pageable pageable
+    );
 }

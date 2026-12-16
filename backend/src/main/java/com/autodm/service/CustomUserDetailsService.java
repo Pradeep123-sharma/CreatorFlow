@@ -1,5 +1,6 @@
 package com.autodm.service;
 
+import com.autodm.entity.UserRole;
 import com.autodm.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,11 +37,13 @@ public class CustomUserDetailsService implements UserDetailsService {
         var user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
+        UserRole role = user.getRole() != null ? user.getRole() : UserRole.USER;
         return User.builder()
                 .username(user.getEmail())
                 .password(user.getPasswordHash())
                 .disabled(requireEmailVerification && !user.isEmailVerified())
-                .roles("USER")
+                .accountLocked(user.isSuspended())
+                .roles(role.name())
                 .build();
     }
 }

@@ -41,6 +41,8 @@ public interface AutomationRuleRepository
             Long instagramAccountId
     );
 
+    long countByActiveTrue();
+
     @Query("""
             SELECT COUNT(r) AS totalRules,
                    COALESCE(SUM(CASE WHEN r.active = true THEN 1 ELSE 0 END), 0) AS activeRules

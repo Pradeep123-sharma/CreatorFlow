@@ -5,6 +5,7 @@ import com.autodm.dto.RegisterRequest;
 import com.autodm.dto.ResetPasswordRequest;
 import com.autodm.dto.UserProfileResponse;
 import com.autodm.dto.VerifyEmailRequest;
+import com.autodm.entity.UserRole;
 import com.autodm.repository.UserRepository;
 import com.autodm.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,12 +64,14 @@ public class AuthController {
         var user = userRepository.findByEmail(principal.getName())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 
+        String role = user.getRole() != null ? user.getRole().name() : UserRole.USER.name();
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new UserProfileResponse(
                         user.getId(),
                         user.getEmail(),
                         user.isEmailVerified(),
+                        role,
                         user.getCreatedAt()
                 ));
     }

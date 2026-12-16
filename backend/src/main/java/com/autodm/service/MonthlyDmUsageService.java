@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.Clock;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,8 @@ import java.util.Map;
 @Slf4j
 @Service
 public class MonthlyDmUsageService {
+
+    private static final ZoneId INDIA_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final MonthlyDmUsageRepository usageRepository;
     private final InstagramAccountRepository accountRepository;
@@ -31,7 +34,7 @@ public class MonthlyDmUsageService {
             MonthlyDmUsageRepository usageRepository,
             InstagramAccountRepository accountRepository
     ) {
-        this(usageRepository, accountRepository, null, Clock.systemUTC());
+        this(usageRepository, accountRepository, null, Clock.system(INDIA_ZONE));
     }
 
     public MonthlyDmUsageService(
@@ -48,7 +51,7 @@ public class MonthlyDmUsageService {
             InstagramAccountRepository accountRepository,
             MonthlyDmUsageAlertService usageAlertService
     ) {
-        this(usageRepository, accountRepository, usageAlertService, Clock.systemUTC());
+        this(usageRepository, accountRepository, usageAlertService, Clock.system(INDIA_ZONE));
     }
 
     MonthlyDmUsageService(

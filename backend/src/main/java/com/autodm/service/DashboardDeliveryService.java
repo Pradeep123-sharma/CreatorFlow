@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.YearMonth;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -113,7 +113,7 @@ public class DashboardDeliveryService {
 
         String currentMonth = monthlyDmUsageService != null
                 ? monthlyDmUsageService.currentMonth()
-                : YearMonth.now(ZoneOffset.UTC).toString();
+                : YearMonth.now(ZoneId.of("Asia/Kolkata")).toString();
         List<AccountMonthlyDmUsageResponse> monthlyUsageByAccount = monthlyDmUsageService != null
                 ? monthlyDmUsageService.getMonthlyUsageByAccount(userId)
                 : List.of();

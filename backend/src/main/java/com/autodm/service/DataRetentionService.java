@@ -95,7 +95,10 @@ public class DataRetentionService {
         this.appRole = appRole;
     }
 
-    @Scheduled(cron = "${app.retention.cron:0 0 */6 * * *}")
+    @Scheduled(
+            cron = "${app.retention.cron:0 0 */6 * * *}",
+            zone = "${app.timezone:Asia/Kolkata}"
+    )
     public void cleanupExpiredRecords() {
         if (!retentionEnabled || "web".equalsIgnoreCase(appRole != null ? appRole.strip() : "")) {
             return;

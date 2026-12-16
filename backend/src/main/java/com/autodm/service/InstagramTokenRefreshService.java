@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -58,7 +59,7 @@ public class InstagramTokenRefreshService {
                 refreshBeforeDays,
                 alertThresholdDays,
                 appRole,
-                Clock.systemUTC()
+                Clock.system(ZoneId.of("Asia/Kolkata"))
         );
     }
 
@@ -88,7 +89,10 @@ public class InstagramTokenRefreshService {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "${app.token-refresh.cron:0 0 3 * * *}")
+    @Scheduled(
+            cron = "${app.token-refresh.cron:0 0 3 * * *}",
+            zone = "${app.timezone:Asia/Kolkata}"
+    )
     public void refreshExpiringTokens() {
         if (!enabled || "web".equalsIgnoreCase(appRole != null ? appRole.strip() : "")) {
             return;

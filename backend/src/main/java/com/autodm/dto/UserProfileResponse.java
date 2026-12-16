@@ -6,6 +6,7 @@ public record UserProfileResponse(
         Long id,
         String email,
         boolean emailVerified,
+        String role,
         Instant createdAt
 ) {
 }

@@ -6,8 +6,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 @Service
 public class EmailTemplateService {
@@ -18,7 +19,8 @@ public class EmailTemplateService {
     public static final String TEMPLATE_PASSWORD_RESET = "password-reset";
 
     private static final DateTimeFormatter EXPIRY_DATE_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
+            DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a 'IST'", Locale.ENGLISH)
+                    .withZone(ZoneId.of("Asia/Kolkata"));
 
     private final String frontendUrl;
 

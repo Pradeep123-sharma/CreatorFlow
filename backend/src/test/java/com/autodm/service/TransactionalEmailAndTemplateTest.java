@@ -35,6 +35,7 @@ class TransactionalEmailAndTemplateTest {
         assertEquals(EmailTemplateService.TEMPLATE_TOKEN_EXPIRY_WARNING, expiryEmail.templateName());
         assertTrue(expiryEmail.subject().contains("4 days left"));
         assertTrue(expiryEmail.htmlBody().contains("https://app.autodm.test/instagram"));
+        assertTrue(expiryEmail.htmlBody().contains("15 Dec 2026, 05:30 PM IST"));
         assertFalse(expiryEmail.htmlBody().contains("<script>"));
 
         EmailMessage usage80 = templates.renderMonthlyUsageAlert(

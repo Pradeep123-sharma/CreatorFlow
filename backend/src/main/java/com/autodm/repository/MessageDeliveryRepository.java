@@ -49,6 +49,36 @@ public interface MessageDeliveryRepository
             @Param("userId") Long userId
     );
 
+    @Query("""
+            SELECT d.status AS status, COUNT(d) AS total
+            FROM MessageDelivery d
+            GROUP BY d.status
+            """)
+    List<StatusCountProjection> countGroupedByStatus();
+
+    @EntityGraph(attributePaths = {"user", "instagramAccount", "automationRule", "webhookEvent"})
+    @Query("""
+            SELECT d
+            FROM MessageDelivery d
+            LEFT JOIN d.instagramAccount acc
+            LEFT JOIN d.user u
+            WHERE (:status IS NULL OR d.status = :status)
+              AND (
+                    :search IS NULL
+                    OR d.commentId LIKE CONCAT(:search, '%')
+                    OR LOWER(d.replyMessage) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR d.errorCode LIKE CONCAT(UPPER(:search), '%')
+                    OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(acc.username) LIKE LOWER(CONCAT('%', :search, '%'))
+                  )
+            ORDER BY d.createdAt DESC, d.id DESC
+            """)
+    Page<MessageDelivery> findAdminDeliveries(
+            @Param("status") MessageDeliveryStatus status,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
     interface StatusCountProjection {
         MessageDeliveryStatus getStatus();
         long getTotal();

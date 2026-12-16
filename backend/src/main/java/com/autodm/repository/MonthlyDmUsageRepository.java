@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,30 @@ public interface MonthlyDmUsageRepository extends JpaRepository<MonthlyDmUsage, 
             @Param("userId") Long userId,
             @Param("usageMonth") String usageMonth
     );
+
+    @Query("""
+            SELECT COALESCE(SUM(u.sentCount), 0)
+            FROM MonthlyDmUsage u
+            WHERE u.usageMonth = :usageMonth
+            """)
+    long sumSentCountByUsageMonth(@Param("usageMonth") String usageMonth);
+
+    @Query("""
+            SELECT u.userId AS userId, COALESCE(SUM(u.sentCount), 0) AS totalSent
+            FROM MonthlyDmUsage u
+            WHERE u.userId IN :userIds
+              AND u.usageMonth = :usageMonth
+            GROUP BY u.userId
+            """)
+    List<UserMonthlySentProjection> sumSentCountByUserIdsAndUsageMonth(
+            @Param("userIds") Collection<Long> userIds,
+            @Param("usageMonth") String usageMonth
+    );
+
+    interface UserMonthlySentProjection {
+        Long getUserId();
+        long getTotalSent();
+    }
 
     @Query(value = """
             SELECT d.user_id

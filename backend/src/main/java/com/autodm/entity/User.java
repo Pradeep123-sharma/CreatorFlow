@@ -29,6 +29,20 @@ public class User {
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", nullable = false, length = 20)
+    private UserRole role = UserRole.USER;
+
+    @Column(name = "suspended", nullable = false)
+    private boolean suspended;
+
+    @Column(name = "suspended_at")
+    private Instant suspendedAt;
+
+    @Column(name = "suspended_reason", length = 255)
+    private String suspendedReason;
+
     @Column(name = "created_at", nullable = false,
             insertable = false, updatable = false)
     private Instant createdAt;
