@@ -4,9 +4,9 @@ export function PageHeader({ eyebrow = 'Administration', title, description, act
   return (
     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-700">{eyebrow}</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-zinc-950">{title}</h1>
-        {description && <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">{description}</p>}
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">{eyebrow}</p>
+        <h1 className="mt-2 font-editorial text-4xl text-zinc-950 sm:text-5xl">{title}</h1>
+        {description && <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-600">{description}</p>}
       </div>
       {action}
     </div>
@@ -15,7 +15,7 @@ export function PageHeader({ eyebrow = 'Administration', title, description, act
 
 export function LoadingState({ label = 'Loading data…' }) {
   return (
-    <div className="flex min-h-48 items-center justify-center rounded-xl border border-zinc-200 bg-white text-sm text-zinc-500">
+    <div className="flex min-h-48 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white/80 text-sm text-zinc-500 shadow-sm">
       <LoaderCircle className="mr-2 h-4 w-4 animate-spin text-emerald-700" />{label}
     </div>
   )
@@ -23,7 +23,7 @@ export function LoadingState({ label = 'Loading data…' }) {
 
 export function ErrorState({ message, onRetry }) {
   return (
-    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-5 py-8 text-center">
+    <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-8 text-center">
       <p className="text-sm font-medium text-red-800">{message || 'Unable to load data.'}</p>
       {onRetry && <button type="button" onClick={onRetry} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-800"><RefreshCw className="h-4 w-4" />Try again</button>}
     </div>

@@ -1,105 +1,107 @@
 import { useEffect, useState } from 'react'
 import {
   Activity,
-  Camera, ChevronRight, LayoutDashboard, LogOut, Menu,
-  ShieldCheck, Users, Webhook, X, PackageCheck,
+  ArrowLeftRight,
+  Camera,
+  ClipboardCheck,
+  LayoutDashboard,
+  PackageCheck,
+  ShieldCheck,
+  Users,
+  Webhook,
 } from 'lucide-react'
-import { BrandLogo } from '../../components/ui/BrandLogo'
+import { DashboardShell } from '../../components/dashboard/DashboardShell'
 import { getCurrentUser, signOut } from '../../services/authService'
 
-const navItems = [
-  { label: 'Overview', href: '/admin', icon: LayoutDashboard },
-  { label: 'Users', href: '/admin/users', icon: Users },
-  { label: 'Instagram Accounts', href: '/admin/instagram-accounts', icon: Camera },
-  { label: 'DM Deliveries', href: '/admin/deliveries', icon: PackageCheck },
-  { label: 'Webhook Events', href: '/admin/webhooks', icon: Webhook },
-  { label: 'Compliance', href: '/admin/compliance', icon: ShieldCheck },
-  { label: 'Audit Logs', href: '/admin/audit-logs', icon: Activity },
+const navigationItems = [
+  { id: 'overview', label: 'Overview', href: '/admin', icon: LayoutDashboard },
+  { id: 'users', label: 'Users', href: '/admin/users', icon: Users },
+  { id: 'instagram-accounts', label: 'Instagram Accounts', href: '/admin/instagram-accounts', icon: Camera },
+  { id: 'deliveries', label: 'DM Deliveries', href: '/admin/deliveries', icon: PackageCheck },
+  { id: 'webhooks', label: 'Webhook Events', href: '/admin/webhooks', icon: Webhook },
+  { id: 'compliance', label: 'Compliance', href: '/admin/compliance', icon: ClipboardCheck },
+  { id: 'audit-logs', label: 'Audit Logs', href: '/admin/audit-logs', icon: Activity },
 ]
 
-function Navigation({ onNavigate }) {
-  const pathname = window.location.pathname.replace(/\/+$/, '') || '/admin'
-  return (
-    <nav aria-label="Admin navigation" className="space-y-1">
-      {navItems.map(({ label, href, icon: Icon }) => {
-        const active = pathname === href
-        return (
-          <a key={href} href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${active ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'}`}>
-            <Icon className={`h-4 w-4 ${active ? 'text-emerald-300' : 'text-zinc-400'}`} />
-            {label}
-          </a>
-        )
-      })}
-    </nav>
-  )
+function getActiveItem(pathname) {
+  return navigationItems.find((item) => item.href === pathname)?.id || 'overview'
 }
 
 export function AdminLayout({ children }) {
-  const [mobileOpen, setMobileOpen] = useState(false)
   const [user, setUser] = useState(null)
-  const [signingOut, setSigningOut] = useState(false)
+  const [isSigningOut, setIsSigningOut] = useState(false)
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/admin'
-  const current = navItems.find((item) => item.href === pathname)
+  const activeItem = getActiveItem(pathname)
 
   useEffect(() => {
-    getCurrentUser().then(setUser).catch(() => setUser(null))
+    let active = true
+    getCurrentUser().then((currentUser) => {
+      if (active) setUser(currentUser)
+    }).catch(() => {
+      if (active) setUser(null)
+    })
+    return () => { active = false }
   }, [])
 
+  const navigate = (id) => {
+    const item = navigationItems.find((navigationItem) => navigationItem.id === id)
+    if (!item || item.href === window.location.pathname) return
+    window.history.pushState({}, '', item.href)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+
   const handleSignOut = async () => {
-    setSigningOut(true)
+    setIsSigningOut(true)
     try {
       await signOut()
       window.location.assign('/login')
     } catch {
-      setSigningOut(false)
+      setIsSigningOut(false)
     }
   }
 
-  const sidebar = (
-    <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center justify-between px-5">
-        <BrandLogo />
-        {mobileOpen && <button type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-zinc-500 lg:hidden"><X className="h-5 w-5" /></button>}
-      </div>
-      <div className="px-3 pt-3">
-        <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Admin workspace</p>
-        <Navigation onNavigate={() => setMobileOpen(false)} />
-      </div>
-      <div className="mt-auto border-t border-zinc-200 p-3">
-        <div className="mb-2 px-2 py-2">
-          <p className="truncate text-sm font-semibold text-zinc-900">{user?.email || 'Administrator'}</p>
-          <p className="mt-0.5 text-xs text-zinc-500">Administrator</p>
-        </div>
-        <button type="button" disabled={signingOut} onClick={handleSignOut} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-zinc-600 hover:bg-red-50 hover:text-red-700">
-          <LogOut className="h-4 w-4" />{signingOut ? 'Signing out…' : 'Sign out'}
-        </button>
-      </div>
-    </div>
-  )
-
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-zinc-200 bg-white lg:block">{sidebar}</aside>
-      {mobileOpen && (
-        <div className="fixed inset-0 z-[70] lg:hidden">
-          <button type="button" aria-label="Close menu overlay" className="absolute inset-0 bg-zinc-950/30" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[82%] max-w-72 bg-white shadow-xl">{sidebar}</aside>
+    <DashboardShell
+      user={user}
+      items={navigationItems}
+      activeItem={activeItem}
+      onNavigate={navigate}
+      workspaceLabel="Admin Workspace"
+      sidebarDetails={(collapsed) => (
+        <div className={`mb-2 rounded-xl border border-zinc-200 bg-white ${
+          collapsed ? 'flex justify-center p-2' : 'p-3'
+        }`}>
+          {collapsed ? (
+            <ShieldCheck className="h-4 w-4 text-zinc-600" />
+          ) : (
+            <>
+              <p className="text-[11px] font-medium text-zinc-500">Admin Workspace</p>
+              <p className="mt-1 truncate text-xs font-semibold text-zinc-800">
+                {user?.email || 'Administrator'}
+              </p>
+            </>
+          )}
         </div>
       )}
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-zinc-200 bg-white/95 px-4 backdrop-blur sm:px-6">
-          <div className="flex items-center gap-2">
-            <button type="button" aria-label="Open navigation" onClick={() => setMobileOpen(true)} className="rounded-lg border border-zinc-200 p-2 text-zinc-600 lg:hidden"><Menu className="h-4 w-4" /></button>
-            <div className="hidden items-center gap-1 text-xs text-zinc-500 sm:flex"><span>Admin</span><ChevronRight className="h-3 w-3" /><span className="font-semibold text-zinc-800">{current?.label || 'Overview'}</span></div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 sm:inline">Secure session</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-white">{(user?.email?.[0] || 'A').toUpperCase()}</span>
-          </div>
-        </header>
-        <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">{children}</main>
-      </div>
-    </div>
+      workspaceSwitch={user?.role === 'ADMIN' ? {
+        href: '/dashboard',
+        label: 'Switch to User Dashboard',
+        icon: <ArrowLeftRight className="h-4 w-4 shrink-0" />,
+        onClick: () => {
+          window.history.pushState({}, '', '/dashboard')
+          window.dispatchEvent(new PopStateEvent('popstate'))
+        },
+      } : null}
+      onSignOut={handleSignOut}
+      isSigningOut={isSigningOut}
+      footer={
+        <footer className="mt-8 flex items-center gap-1.5 border-t border-zinc-200/80 py-4 text-xs text-zinc-500">
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+          Secure administration workspace
+        </footer>
+      }
+    >
+      <div className="admin-content space-y-7">{children}</div>
+    </DashboardShell>
   )
 }

@@ -50,3 +50,17 @@
 .animate-fade-up {
   animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+@layer utilities {
+  .admin-content .rounded-xl {
+    border-radius: 1rem;
+  }
+
+  .admin-content .border-zinc-200 {
+    border-color: rgb(228 228 231 / 0.8);
+  }
+
+  .admin-content .bg-white {
+    background-color: rgb(255 255 255 / 0.8);
+  }
+}

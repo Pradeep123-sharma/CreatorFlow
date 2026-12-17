@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  ArrowLeftRight,
   Activity,
   Camera,
   Check,
-  ChevronDown,
   LayoutDashboard,
   ListChecks,
-  LogOut,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   RefreshCw,
   ShieldCheck,
   Settings2,
-  X,
 } from 'lucide-react'
-import { BrandLogo } from '../components/ui/BrandLogo'
+import { DashboardShell } from '../components/dashboard/DashboardShell'
 import {
   ActivityLogsScreen,
   AccountsScreen,
@@ -108,146 +103,6 @@ function createId() {
   return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
 }
 
-function DashboardNavigation({ activeScreen, onNavigate, collapsed = false }) {
-  return (
-    <nav aria-label="Dashboard sections" className="space-y-1">
-      {navigationItems.map(({ id, label, icon: Icon }) => {
-        const active = activeScreen === id
-        return (
-          <button
-            type="button"
-            key={id}
-            onClick={() => onNavigate(id)}
-            aria-current={active ? 'page' : undefined}
-            title={collapsed ? label : undefined}
-            className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
-              active
-                ? 'bg-zinc-900 text-white shadow-sm'
-                : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'
-            }`}
-          >
-            <Icon
-              className={`h-4 w-4 shrink-0 ${
-                active ? 'text-emerald-300' : 'text-zinc-400 group-hover:text-zinc-700'
-              }`}
-            />
-            {!collapsed && <span>{label}</span>}
-          </button>
-        )
-      })}
-    </nav>
-  )
-}
-
-function WorkspaceSidebar({
-  activeScreen,
-  onNavigate,
-  onCreateAutomation,
-  user,
-  accounts,
-  onSignOut,
-  isSigningOut,
-  collapsed = false,
-  mobile = false,
-  onClose,
-}) {
-  return (
-    <aside
-      className={`flex h-full min-h-0 flex-col rounded-2xl border border-zinc-200/80 bg-[#FAF9F6] p-3 shadow-sm transition-[width] duration-200 ${
-        mobile ? 'overflow-y-auto' : 'overflow-hidden'
-      }`}
-    >
-      <div
-        className={`mb-5 flex min-h-9 items-center ${
-          collapsed ? 'justify-center' : 'justify-between px-1'
-        }`}
-      >
-        {collapsed ? (
-          <span
-            aria-label="Influexa"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-[#F7F4EE]"
-          >
-            in
-          </span>
-        ) : (
-          <BrandLogo />
-        )}
-        {mobile && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close dashboard menu"
-            className="rounded-full border border-zinc-300 bg-white p-2 text-zinc-600 transition hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-
-      <button
-        type="button"
-        onClick={onCreateAutomation}
-        title={collapsed ? 'New automation' : undefined}
-        className={`mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-          collapsed ? 'px-2' : ''
-        }`}
-      >
-        <Plus className="h-4 w-4 shrink-0" />
-        {!collapsed && <span>New automation</span>}
-      </button>
-
-      <DashboardNavigation
-        activeScreen={activeScreen}
-        onNavigate={onNavigate}
-        collapsed={collapsed}
-      />
-
-      <div className="mt-auto pt-5">
-        <div
-          className={`mb-2 rounded-xl border border-zinc-200 bg-white ${
-            collapsed ? 'flex justify-center p-2' : 'p-3'
-          }`}
-          title={collapsed ? `${accounts.length} connected Instagram accounts` : undefined}
-        >
-          {collapsed ? (
-            <Camera className="h-4 w-4 text-zinc-600" />
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
-                  <Camera className="h-3.5 w-3.5" />
-                  Instagram
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-800">
-                  {accounts.length > 0 && (
-                    <Check className="h-3 w-3 text-emerald-700" />
-                  )}
-                  {accounts.length} connected
-                </span>
-              </div>
-              <p className="mt-1 truncate text-[10px] text-zinc-400">
-                {user?.email || 'No workspace email'}
-              </p>
-            </>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={onSignOut}
-          disabled={isSigningOut}
-          title={collapsed ? 'Log out' : undefined}
-          className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-zinc-600 transition hover:bg-red-50 hover:text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-wait disabled:opacity-60 ${
-            collapsed ? 'justify-center px-2' : ''
-          }`}
-        >
-          <LogOut className="h-4 w-4 shrink-0" />
-          {!collapsed && <span>{isSigningOut ? 'Signing out…' : 'Log out'}</span>}
-        </button>
-      </div>
-    </aside>
-  )
-}
-
 export function DashboardPage({ initialScreen = 'overview' }) {
   const [user, setUser] = useState(null)
   const [accounts, setAccounts] = useState([])
@@ -278,7 +133,6 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   const [automationError, setAutomationError] = useState('')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [busyRuleId, setBusyRuleId] = useState(null)
   const [verifyingAccountId, setVerifyingAccountId] = useState(null)
@@ -809,162 +663,110 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   }
 
   return (
-    <main className="paper-grid h-screen overflow-hidden bg-[#F7F4EE] px-4 text-zinc-900 sm:px-6">
-      <div className="mx-auto flex h-full w-full max-w-[1440px] flex-col">
-        <header className="flex shrink-0 items-center justify-between border-b border-zinc-200/80 py-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
-              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-pressed={isSidebarCollapsed}
-              title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="hidden rounded-full border border-zinc-300 bg-white/70 p-2.5 text-zinc-600 transition hover:bg-white hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 lg:inline-flex"
-            >
-              {isSidebarCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
-            </button>
-            <div className="lg:hidden">
-              <BrandLogo />
-            </div>
-            <p className="hidden truncate text-sm font-semibold text-zinc-700 lg:block">
-              {navigationItems.find((item) => item.id === activeScreen)?.label ||
-                'Creator workspace'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={refreshAccounts}
-              disabled={isLoading || isRefreshing}
-              aria-label="Refresh dashboard"
-              className="rounded-full border border-zinc-300 bg-white/70 p-2.5 text-zinc-600 transition hover:bg-white hover:text-zinc-950 disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${
-                  isRefreshing ? 'animate-spin' : ''
-                }`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsMobileMenuOpen((open) => !open)}
-              aria-expanded={isMobileMenuOpen}
-              aria-label={
-                isMobileMenuOpen ? 'Close dashboard menu' : 'Open dashboard menu'
-              }
-              className="rounded-full border border-zinc-300 bg-white/70 p-2.5 text-zinc-600 transition hover:bg-white hover:text-zinc-950 lg:hidden"
-            >
-              {isMobileMenuOpen ? (
-                <X className="h-4 w-4" />
-              ) : (
-                <Menu className="h-4 w-4" />
-              )}
-            </button>
-            <div className="flex items-center gap-2 rounded-full border border-zinc-200 bg-white/70 py-1.5 pl-1.5 pr-2 sm:pr-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold uppercase text-emerald-800">
-                {user?.email?.[0] || 'C'}
-              </span>
-              <span className="hidden max-w-48 sm:block">
-                <span className="block text-[10px] font-medium leading-4 text-zinc-500">
-                  My Workspace
-                </span>
-                <span className="block truncate text-xs font-semibold leading-4 text-zinc-700">
-                  {user?.email || 'Creator account'}
-                </span>
-              </span>
-              <ChevronDown className="hidden h-3.5 w-3.5 text-zinc-400 sm:block" />
-            </div>
-          </div>
-        </header>
-
-        {isMobileMenuOpen && (
-          <div
-            className="fixed inset-0 z-50 bg-zinc-950/30 p-3 lg:hidden"
-            onClick={() => setIsMobileMenuOpen(false)}
-          >
-            <div
-              className="h-full w-full max-w-sm"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <WorkspaceSidebar
-                activeScreen={activeScreen}
-                onNavigate={navigate}
-                onCreateAutomation={() => openBuilder()}
-                user={user}
-                accounts={accounts}
-                onSignOut={handleSignOut}
-                isSigningOut={isSigningOut}
-                onClose={() => setIsMobileMenuOpen(false)}
-                mobile
-              />
-            </div>
-          </div>
-        )}
-
-        <div
-          className={`grid min-h-0 flex-1 gap-4 py-3 lg:gap-6 ${
-            isSidebarCollapsed
-              ? 'lg:grid-cols-[76px_minmax(0,1fr)]'
-              : 'lg:grid-cols-[260px_minmax(0,1fr)]'
+    <DashboardShell
+      user={user}
+      items={navigationItems}
+      activeItem={activeScreen}
+      onNavigate={navigate}
+      workspaceLabel="My Workspace"
+      sidebarAction={(collapsed) => (
+        <button
+          type="button"
+          onClick={() => openBuilder()}
+          title={collapsed ? 'New automation' : undefined}
+          className={`mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+            collapsed ? 'px-2' : ''
           }`}
         >
-          <div className="hidden h-full min-h-0 lg:block">
-            <WorkspaceSidebar
-              activeScreen={activeScreen}
-              onNavigate={navigate}
-              onCreateAutomation={() => openBuilder()}
-              user={user}
-              accounts={accounts}
-              onSignOut={handleSignOut}
-              isSigningOut={isSigningOut}
-              collapsed={isSidebarCollapsed}
-            />
-          </div>
-
-          <section className="min-h-0 min-w-0 overflow-y-auto overscroll-contain px-1 py-3">
-            {oauthNotice && (
-              <div
-                role={oauthNotice.type === 'error' ? 'alert' : 'status'}
-                className={`mb-5 flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm ${
-                  oauthNotice.type === 'success'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : 'border-red-200 bg-red-50 text-red-800'
-                }`}
-              >
-                {oauthNotice.message}
+          <Plus className="h-4 w-4 shrink-0" />
+          {!collapsed && <span>New automation</span>}
+        </button>
+      )}
+      sidebarDetails={(collapsed) => (
+        <div
+          className={`mb-2 rounded-xl border border-zinc-200 bg-white ${
+            collapsed ? 'flex justify-center p-2' : 'p-3'
+          }`}
+          title={collapsed ? `${accounts.length} connected Instagram accounts` : undefined}
+        >
+          {collapsed ? (
+            <Camera className="h-4 w-4 text-zinc-600" />
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
+                  <Camera className="h-3.5 w-3.5" />
+                  Instagram
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-800">
+                  {accounts.length > 0 && <Check className="h-3 w-3 text-emerald-700" />}
+                  {accounts.length} connected
+                </span>
               </div>
-            )}
-            {actionError && (
-              <div
-                role="alert"
-                className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-              >
-                {actionError}
-              </div>
-            )}
-            {successMessage && (
-              <div
-                role="status"
-                className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-              >
-                {successMessage}
-              </div>
-            )}
-            {renderActiveScreen()}
-            <footer className="mt-8 flex flex-col gap-2 border-t border-zinc-200/80 py-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
-              <span>Influexa creator workspace</span>
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
-                Secure Instagram connection
-              </span>
-            </footer>
-          </section>
+              <p className="mt-1 truncate text-[10px] text-zinc-400">
+                {user?.email || 'No workspace email'}
+              </p>
+            </>
+          )}
         </div>
-      </div>
-    </main>
+      )}
+      workspaceSwitch={user?.role === 'ADMIN' ? {
+        href: '/admin',
+        label: 'Switch to Admin Panel',
+        icon: <ArrowLeftRight className="h-4 w-4 shrink-0" />,
+        onClick: () => {
+          window.history.pushState({}, '', '/admin')
+          window.dispatchEvent(new PopStateEvent('popstate'))
+        },
+      } : null}
+      onSignOut={handleSignOut}
+      isSigningOut={isSigningOut}
+      mobileMenuOpen={isMobileMenuOpen}
+      onMobileMenuOpenChange={setIsMobileMenuOpen}
+      headerAction={
+        <button
+          type="button"
+          onClick={refreshAccounts}
+          disabled={isLoading || isRefreshing}
+          aria-label="Refresh dashboard"
+          className="rounded-full border border-zinc-300 bg-white/70 p-2.5 text-zinc-600 transition hover:bg-white hover:text-zinc-950 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+        </button>
+      }
+      footer={
+        <footer className="mt-8 flex flex-col gap-2 border-t border-zinc-200/80 py-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
+          <span>Influexa creator workspace</span>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+            Secure Instagram connection
+          </span>
+        </footer>
+      }
+    >
+      {oauthNotice && (
+        <div
+          role={oauthNotice.type === 'error' ? 'alert' : 'status'}
+          className={`mb-5 flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm ${
+            oauthNotice.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-red-200 bg-red-50 text-red-800'
+          }`}
+        >
+          {oauthNotice.message}
+        </div>
+      )}
+      {actionError && (
+        <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {actionError}
+        </div>
+      )}
+      {successMessage && (
+        <div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          {successMessage}
+        </div>
+      )}
+      {renderActiveScreen()}
+    </DashboardShell>
   )
 }

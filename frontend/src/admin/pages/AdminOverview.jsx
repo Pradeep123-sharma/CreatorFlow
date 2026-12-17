@@ -5,13 +5,13 @@ import { ErrorState, LoadingState, PageHeader, StatusBadge } from '../components
 
 function StatCard({ label, value, icon: Icon, accent = false }) {
   return (
-    <article className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
+    <article className="rounded-2xl border border-zinc-200/80 bg-white/80 p-5 shadow-sm">
       <div className="flex items-start justify-between">
         <div>
           <p className="text-xs font-medium text-zinc-500">{label}</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-zinc-950">{value ?? '—'}</p>
+          <p className="mt-3 text-3xl font-semibold tracking-tight text-zinc-950">{value ?? '—'}</p>
         </div>
-        <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${accent ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-600'}`}><Icon className="h-4 w-4" /></span>
+        <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${accent ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}`}><Icon className="h-5 w-5" /></span>
       </div>
     </article>
   )
@@ -33,9 +33,9 @@ export function AdminOverview() {
   }, [revision])
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader title="Overview" description={data?.currentMonth ? `Platform summary for ${data.currentMonth}` : 'Real-time platform administration summary'} action={
-        <button type="button" onClick={() => { setLoading(true); setError(''); setRevision((value) => value + 1) }} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-700 shadow-sm disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Refresh</button>
+        <button type="button" onClick={() => { setLoading(true); setError(''); setRevision((value) => value + 1) }} disabled={loading} className="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white/70 px-4 py-2.5 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-white disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Refresh</button>
       } />
       {loading && <LoadingState />}
       {!loading && error && <ErrorState message={error} onRetry={() => setRevision((value) => value + 1)} />}
@@ -68,7 +68,7 @@ function StatusDistribution({ title, values }) {
   const entries = Object.entries(values || {}).filter(([, value]) => value !== null)
   const total = entries.reduce((sum, [, value]) => sum + Number(value || 0), 0)
   return (
-    <article className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
+    <article className="rounded-2xl border border-zinc-200/80 bg-white/80 p-5 shadow-sm">
       <div className="flex items-center justify-between"><h2 className="text-sm font-bold text-zinc-900">{title}</h2><StatusBadge tone="neutral">{total} total</StatusBadge></div>
       {entries.length === 0 ? <p className="mt-8 text-center text-sm text-zinc-500">No data available</p> : (
         <div className="mt-5 space-y-3">
