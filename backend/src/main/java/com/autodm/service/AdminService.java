@@ -466,10 +466,30 @@ public class AdminService {
         return toPageResponse(result, content);
     }
 
+    @Transactional(readOnly = true)
+    public void verifyActiveAdmin(String adminEmail) {
+        requireAdminActor(adminEmail);
+    }
+
+    @Transactional
+    public void recordSubscriptionPlanAudit(
+            String adminEmail,
+            String action,
+            Long planId,
+            String details
+    ) {
+        User admin = requireAdminActor(adminEmail);
+        recordAudit(admin, action, "SUBSCRIPTION_PLAN", String.valueOf(planId), details);
+    }
+
     private User requireAdminActor(String adminEmail) {
         String normalized = adminEmail == null ? "" : adminEmail.trim().toLowerCase(Locale.ROOT);
-        return userRepository.findByEmail(normalized)
+        User admin = userRepository.findByEmail(normalized)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin user not found"));
+        if (admin.getRole() != UserRole.ADMIN || admin.isSuspended()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Active admin access required");
+        }
+        return admin;
     }
 
     private AdminUserResponse buildSingleUserResponse(User user) {

@@ -64,6 +64,15 @@ class AutomationRuleSelectionServiceTest {
     private UserRepository userRepository;
 
     @Autowired
+    private com.autodm.repository.SubscriptionPlanRepository planRepository;
+
+    @Autowired
+    private com.autodm.repository.PlanEntitlementRepository entitlementRepository;
+
+    @Autowired
+    private com.autodm.service.SubscriptionService subscriptionService;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -88,15 +97,7 @@ class AutomationRuleSelectionServiceTest {
 
     @BeforeEach
     void setUp() throws SQLException {
-
-        try (var connection = dataSource.getConnection()) {
-
-            assertEquals(
-                    "auto_dm_test",
-                    connection.getCatalog(),
-                    "Tests must run only on auto_dm_test"
-            );
-        }
+        com.autodm.TestDatabaseGuard.assertTestDatabase(dataSource);
 
         emailA = "selection-a-" + UUID.randomUUID()
                 + "@example.com";
@@ -111,6 +112,10 @@ class AutomationRuleSelectionServiceTest {
         userIdA = createUser(emailA);
 
         userIdB = createUser(emailB);
+
+        com.autodm.TestPlanHelper.grantFullTestPlan(
+                planRepository, entitlementRepository, subscriptionService, userIdA, userIdB
+        );
 
         accountIdA = createAccount(
                 emailA, igAccountIdA, "customer_a"

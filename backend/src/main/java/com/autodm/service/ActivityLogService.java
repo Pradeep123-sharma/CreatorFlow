@@ -189,9 +189,7 @@ public class ActivityLogService {
                 .orElse(sinceId != null && sinceId > 0 ? sinceId : activityLogRepository.findMaxIdForUser(userId));
 
         List<AccountMonthlyDmUsageResponse> usageByAccount = monthlyDmUsageService.getMonthlyUsageByAccount(userId);
-        long totalMonthlyDms = usageByAccount.stream()
-                .mapToLong(AccountMonthlyDmUsageResponse::sentCount)
-                .sum();
+        long totalMonthlyDms = monthlyDmUsageService.getTotalSentCountForUser(userId);
 
         return new ActivityFeedResponse(
                 items,
@@ -218,7 +216,7 @@ public class ActivityLogService {
             if (includeUsage) {
                 try {
                     List<AccountMonthlyDmUsageResponse> usage = monthlyDmUsageService.getMonthlyUsageByAccount(userId);
-                    long total = usage.stream().mapToLong(AccountMonthlyDmUsageResponse::sentCount).sum();
+                    long total = monthlyDmUsageService.getTotalSentCountForUser(userId);
                     sseBroker.publishMonthlyUsage(userId, monthlyDmUsageService.currentMonth(), total, usage);
                 } catch (RuntimeException ex) {
                     log.debug("Failed to publish monthly usage update for userId={}: {}", userId, ex.getMessage());

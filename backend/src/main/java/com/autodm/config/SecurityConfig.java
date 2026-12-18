@@ -95,7 +95,10 @@ public class SecurityConfig {
                     String path = resolveApplicationPath(request);
                     return "/api/webhooks/instagram".equals(path)
                             || "/api/meta/deauthorize".equals(path)
-                            || "/api/meta/data-deletion".equals(path);
+                            || "/api/meta/data-deletion".equals(path)
+                            || "/api/payments/payu/callback/success".equals(path)
+                            || "/api/payments/payu/callback/failure".equals(path)
+                            || "/api/payments/payu/webhook".equals(path);
                 })
         );
 
@@ -114,7 +117,12 @@ public class SecurityConfig {
                         "/api/auth/reset-password"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/webhooks/instagram").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/plans").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/webhooks/instagram").permitAll()
+                .requestMatchers(HttpMethod.POST,
+                        "/api/payments/payu/callback/success",
+                        "/api/payments/payu/callback/failure",
+                        "/api/payments/payu/webhook").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/meta/deauthorize", "/api/meta/data-deletion").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/meta/data-deletion/status").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/instagram/oauth/callback").permitAll()

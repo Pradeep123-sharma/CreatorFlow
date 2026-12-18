@@ -70,6 +70,15 @@ class AutomationRuleControllerTest {
     @Autowired
     private AutomationRuleService ruleService;
 
+    @Autowired
+    private com.autodm.repository.SubscriptionPlanRepository planRepository;
+
+    @Autowired
+    private com.autodm.repository.PlanEntitlementRepository entitlementRepository;
+
+    @Autowired
+    private com.autodm.service.SubscriptionService subscriptionService;
+
     private MockMvc mockMvc;
 
     private String emailA;
@@ -81,16 +90,7 @@ class AutomationRuleControllerTest {
 
     @BeforeEach
     void setUp() throws SQLException {
-
-
-        try (var connection = dataSource.getConnection()) {
-
-            assertEquals(
-                    "auto_dm_test",
-                    connection.getCatalog(),
-                    "Tests must run only on auto_dm_test"
-            );
-        }
+        com.autodm.TestDatabaseGuard.assertTestDatabase(dataSource);
 
         mockMvc = MockMvcBuilders
                 .webAppContextSetup(context)
@@ -124,6 +124,9 @@ class AutomationRuleControllerTest {
                 .build();
 
         userRepository.saveAndFlush(user);
+        com.autodm.TestPlanHelper.grantFullTestPlan(
+                planRepository, entitlementRepository, subscriptionService, user.getId()
+        );
 
         String igUserId = "ig-" + UUID.randomUUID();
 

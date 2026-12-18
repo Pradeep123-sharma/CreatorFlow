@@ -41,6 +41,14 @@ public interface AutomationRuleRepository
             Long instagramAccountId
     );
 
+    long countByInstagramAccount_User_Id(
+            Long userId
+    );
+
+    long countByInstagramAccount_User_IdAndActiveTrue(
+            Long userId
+    );
+
     long countByActiveTrue();
 
     @Query("""
@@ -55,6 +63,15 @@ public interface AutomationRuleRepository
         long getTotalRules();
         long getActiveRules();
     }
+
+    @Query("""
+            SELECT rule.id
+            FROM AutomationRule rule
+            WHERE rule.instagramAccount.user.id = :userId
+              AND rule.active = true
+            ORDER BY rule.priority ASC, rule.id ASC
+            """)
+    List<Long> findActiveRuleIdsByUserIdOrdered(@Param("userId") Long userId);
 
     @EntityGraph(attributePaths = {"keywords", "dmCard"})
     @Query("""

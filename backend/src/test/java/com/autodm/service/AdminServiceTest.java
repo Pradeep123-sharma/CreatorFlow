@@ -155,4 +155,55 @@ class AdminServiceTest {
         adminService.retryFailedWebhookEvent(77L, "admin@example.com");
         verify(auditLogRepository, times(3)).save(any(AdminAuditLog.class));
     }
+
+    @Test
+    void shouldRequireAnActiveDatabaseAdmin() {
+        User regularUser = User.builder()
+                .id(4L)
+                .email("creator@example.com")
+                .role(UserRole.USER)
+                .build();
+        User suspendedAdmin = User.builder()
+                .id(5L)
+                .email("suspended-admin@example.com")
+                .role(UserRole.ADMIN)
+                .suspended(true)
+                .build();
+        when(userRepository.findByEmail("creator@example.com")).thenReturn(Optional.of(regularUser));
+        when(userRepository.findByEmail("suspended-admin@example.com")).thenReturn(Optional.of(suspendedAdmin));
+
+        ResponseStatusException nonAdmin = assertThrows(ResponseStatusException.class,
+                () -> adminService.verifyActiveAdmin("creator@example.com"));
+        ResponseStatusException suspended = assertThrows(ResponseStatusException.class,
+                () -> adminService.verifyActiveAdmin("suspended-admin@example.com"));
+
+        assertEquals(HttpStatus.FORBIDDEN, nonAdmin.getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, suspended.getStatusCode());
+    }
+
+    @Test
+    void shouldRecordSubscriptionPlanChangesInTheExistingAuditLog() {
+        User admin = User.builder()
+                .id(8L)
+                .email("admin@example.com")
+                .role(UserRole.ADMIN)
+                .build();
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+
+        adminService.recordSubscriptionPlanAudit(
+                "ADMIN@example.com",
+                "PUBLISH_SUBSCRIPTION_PLAN",
+                17L,
+                "Published plan Example"
+        );
+
+        verify(auditLogRepository).save(argThat(log ->
+                log.getAdminUserId().equals(8L)
+                        && "admin@example.com".equals(log.getAdminEmail())
+                        && "PUBLISH_SUBSCRIPTION_PLAN".equals(log.getAction())
+                        && "SUBSCRIPTION_PLAN".equals(log.getTargetType())
+                        && "17".equals(log.getTargetId())
+                        && "Published plan Example".equals(log.getDetails())
+        ));
+    }
 }

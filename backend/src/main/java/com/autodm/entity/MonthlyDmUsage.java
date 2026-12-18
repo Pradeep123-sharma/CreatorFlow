@@ -12,6 +12,10 @@ import java.time.Instant;
                 @UniqueConstraint(
                         name = "uk_monthly_dm_account_month",
                         columnNames = {"instagram_account_id", "usage_month"}
+                ),
+                @UniqueConstraint(
+                        name = "uk_monthly_dm_user_ig_month",
+                        columnNames = {"user_id", "ig_user_id", "usage_month"}
                 )
         },
         indexes = {
@@ -32,8 +36,11 @@ public class MonthlyDmUsage {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    @Column(name = "instagram_account_id", nullable = false)
+    @Column(name = "instagram_account_id")
     private Long instagramAccountId;
+
+    @Column(name = "ig_user_id", length = 100)
+    private String igUserId;
 
     @Column(name = "usage_month", nullable = false, length = 7)
     private String usageMonth;

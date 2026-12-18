@@ -3,6 +3,7 @@ package com.autodm.service;
 
 import com.autodm.dto.PrivateReplyResponse;
 import com.autodm.enums.MessageDeliveryStatus;
+import com.autodm.enums.QuotaReservationOutcome;
 import com.autodm.repository.MessageDeliveryRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,18 +16,28 @@ public class MessageDeliveryStatusService {
 
     private final MessageDeliveryRepository deliveryRepository;
     private final MonthlyDmUsageService monthlyDmUsageService;
+    private final UsageQuotaService usageQuotaService;
 
     public MessageDeliveryStatusService(MessageDeliveryRepository deliveryRepository) {
-        this(deliveryRepository, null);
+        this(deliveryRepository, null, null);
+    }
+
+    public MessageDeliveryStatusService(
+            MessageDeliveryRepository deliveryRepository,
+            MonthlyDmUsageService monthlyDmUsageService
+    ) {
+        this(deliveryRepository, monthlyDmUsageService, null);
     }
 
     @Autowired
     public MessageDeliveryStatusService(
             MessageDeliveryRepository deliveryRepository,
-            MonthlyDmUsageService monthlyDmUsageService
+            MonthlyDmUsageService monthlyDmUsageService,
+            UsageQuotaService usageQuotaService
     ) {
         this.deliveryRepository = deliveryRepository;
         this.monthlyDmUsageService = monthlyDmUsageService;
+        this.usageQuotaService = usageQuotaService;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -63,6 +74,7 @@ public class MessageDeliveryStatusService {
         );
 
         verifyUpdated(updated);
+        commitQuotaReservation(deliveryId);
         if (monthlyDmUsageService != null) {
             monthlyDmUsageService.incrementForDelivery(deliveryId);
         }
@@ -106,6 +118,7 @@ public class MessageDeliveryStatusService {
                 response.recipientId()
         );
         verifyUpdated(updated);
+        commitQuotaReservation(deliveryId);
         if (monthlyDmUsageService != null) {
             monthlyDmUsageService.incrementForDelivery(deliveryId);
         }
@@ -122,6 +135,7 @@ public class MessageDeliveryStatusService {
                 MessageDeliveryStatus.FAILED,
                 errorCode
         );
+        releaseQuotaReservation(deliveryId);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -135,6 +149,7 @@ public class MessageDeliveryStatusService {
                 MessageDeliveryStatus.UNKNOWN,
                 errorCode
         );
+        preserveUnknownQuotaReservation(deliveryId);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -148,6 +163,7 @@ public class MessageDeliveryStatusService {
                 MessageDeliveryStatus.SKIPPED,
                 errorCode
         );
+        releaseQuotaReservation(deliveryId);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -174,6 +190,7 @@ public class MessageDeliveryStatusService {
                 );
 
         verifyUpdated(updated);
+        releaseQuotaReservation(deliveryId);
     }
 
     private void markUnsuccessful(
@@ -238,6 +255,42 @@ public class MessageDeliveryStatusService {
             throw new IllegalStateException(
                     "DELIVERY_STATUS_TRANSITION_REJECTED"
             );
+        }
+    }
+
+    private void commitQuotaReservation(Long deliveryId) {
+        if (usageQuotaService == null) {
+            return;
+        }
+        QuotaReservationOutcome outcome = usageQuotaService.commitForDelivery(deliveryId);
+        if (outcome != QuotaReservationOutcome.COMMITTED
+                && outcome != QuotaReservationOutcome.ALREADY_COMMITTED
+                && outcome != QuotaReservationOutcome.RESERVATION_NOT_FOUND) {
+            throw new IllegalStateException("Quota reservation could not be committed: " + outcome);
+        }
+    }
+
+    private void releaseQuotaReservation(Long deliveryId) {
+        if (usageQuotaService == null) {
+            return;
+        }
+        QuotaReservationOutcome outcome = usageQuotaService.releaseForDelivery(deliveryId);
+        if (outcome != QuotaReservationOutcome.RELEASED
+                && outcome != QuotaReservationOutcome.ALREADY_RELEASED
+                && outcome != QuotaReservationOutcome.ALREADY_COMMITTED
+                && outcome != QuotaReservationOutcome.RESERVATION_NOT_FOUND) {
+            throw new IllegalStateException("Quota reservation could not be released: " + outcome);
+        }
+    }
+
+    private void preserveUnknownQuotaReservation(Long deliveryId) {
+        if (usageQuotaService == null) {
+            return;
+        }
+        QuotaReservationOutcome outcome = usageQuotaService.markUnknownForDelivery(deliveryId);
+        if (outcome != QuotaReservationOutcome.UNKNOWN
+                && outcome != QuotaReservationOutcome.RESERVATION_NOT_FOUND) {
+            throw new IllegalStateException("Unknown delivery quota reservation could not be preserved: " + outcome);
         }
     }
 }

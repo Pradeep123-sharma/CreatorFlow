@@ -41,7 +41,8 @@ class DataRetentionServiceTest {
 
         verify(eventRepo, times(2)).deleteExpiredTerminalEvents(30, 500);
         verify(deliveryRepo, times(1)).deleteExpiredTerminalDeliveries(90, 500);
-        verify(jdbc, times(1)).update(anyString(), eq(500));
+        verify(jdbc, times(1)).update(contains("auth_rate_limits"), eq(500));
+        verify(jdbc, times(1)).update(contains("auth_action_tokens"), eq(500));
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.autodm.dto.InstagramProfileResponse;
 import com.autodm.dto.ShortLivedTokenResponse;
 import com.autodm.service.InstagramAccountService;
 import com.autodm.service.InstagramOAuthService;
+import com.autodm.service.MonthlyDmUsageService;
 import com.autodm.service.OAuthStateService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +47,9 @@ class SecurityConfigOAuthTest {
 
     @MockitoBean
     private InstagramOAuthService oauthService;
+
+    @MockitoBean
+    private MonthlyDmUsageService monthlyDmUsageService;
 
     @MockitoBean
     private JdbcTemplate jdbcTemplate;

@@ -22,7 +22,8 @@ public class AdminController {
     private final AdminService adminService;
 
     @GetMapping("/overview")
-    public ResponseEntity<AdminOverviewResponse> overview() {
+    public ResponseEntity<AdminOverviewResponse> overview(Principal principal) {
+        adminService.verifyActiveAdmin(principal.getName());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(adminService.getOverview());
@@ -35,8 +36,10 @@ public class AdminController {
             @RequestParam(required = false) Boolean verified,
             @RequestParam(required = false) Boolean suspended,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal
     ) {
+        adminService.verifyActiveAdmin(principal.getName());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(adminService.listUsers(search, role, verified, suspended, page, size));
@@ -84,8 +87,10 @@ public class AdminController {
             @RequestParam(required = false) String search,
             @RequestParam(required = false, defaultValue = "ALL") String health,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal
     ) {
+        adminService.verifyActiveAdmin(principal.getName());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(adminService.listInstagramAccounts(search, health, page, size));
@@ -96,8 +101,10 @@ public class AdminController {
             @RequestParam(required = false) MessageDeliveryStatus status,
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal
     ) {
+        adminService.verifyActiveAdmin(principal.getName());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(adminService.listDeliveries(status, search, page, size));
@@ -108,8 +115,10 @@ public class AdminController {
             @RequestParam(required = false) WebhookEventStatus status,
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal
     ) {
+        adminService.verifyActiveAdmin(principal.getName());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(adminService.listWebhookEvents(status, search, page, size));
@@ -130,8 +139,10 @@ public class AdminController {
     public ResponseEntity<AdminPageResponse<AdminComplianceRequestResponse>> listComplianceRequests(
             @RequestParam(required = false) String type,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal
     ) {
+        adminService.verifyActiveAdmin(principal.getName());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(adminService.listComplianceRequests(type, page, size));
@@ -140,8 +151,10 @@ public class AdminController {
     @GetMapping("/audit-logs")
     public ResponseEntity<AdminPageResponse<AdminAuditLogResponse>> listAuditLogs(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal
     ) {
+        adminService.verifyActiveAdmin(principal.getName());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(adminService.listAuditLogs(page, size));

@@ -26,6 +26,7 @@ import com.autodm.entity.InstagramAccount;
 
 import com.autodm.enums.DmCardButtonType;
 import com.autodm.enums.MatchType;
+import com.autodm.enums.PlanFeatureKey;
 
 import com.autodm.repository.AutomationRuleRepository;
 import com.autodm.repository.InstagramAccountRepository;
@@ -34,8 +35,10 @@ import com.autodm.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -57,7 +60,8 @@ public class AutomationRuleService {
 
     private final AutomationRuleCache ruleCache;
 
-    @Autowired
+    private final EntitlementService entitlementService;
+
     public AutomationRuleService(
             AutomationRuleRepository ruleRepository,
             InstagramAccountRepository accountRepository,
@@ -65,11 +69,24 @@ public class AutomationRuleService {
             EntityManager entityManager,
             AutomationRuleCache ruleCache
     ) {
+        this(ruleRepository, accountRepository, userRepository, entityManager, ruleCache, null);
+    }
+
+    @Autowired
+    public AutomationRuleService(
+            AutomationRuleRepository ruleRepository,
+            InstagramAccountRepository accountRepository,
+            UserRepository userRepository,
+            EntityManager entityManager,
+            AutomationRuleCache ruleCache,
+            EntitlementService entitlementService
+    ) {
         this.ruleRepository = ruleRepository;
         this.accountRepository = accountRepository;
         this.userRepository = userRepository;
         this.entityManager = entityManager;
         this.ruleCache = ruleCache;
+        this.entitlementService = entitlementService;
     }
 
     private static final int DEFAULT_PRIORITY = 100;
@@ -133,6 +150,16 @@ public class AutomationRuleService {
         );
 
         boolean followGateEnabled = Boolean.TRUE.equals(request.followGateEnabled());
+
+        enforceRuleCreateEntitlements(
+                userId,
+                resolvedKeywords,
+                resolvedTargetMedia,
+                followGateEnabled,
+                resolvedVariants,
+                resolvedPublicReplies,
+                hasActiveDmCard
+        );
         String followGateMessage = validateOptionalText(
                 request.followGateMessage(),
                 "Follow gate message",
@@ -310,6 +337,18 @@ public class AutomationRuleService {
         boolean followGateEnabled = followGateProvided
                 ? request.followGateEnabled()
                 : rule.isFollowGateEnabled();
+
+        enforceRuleUpdateEntitlements(
+                userId,
+                rule,
+                request.active(),
+                resolvedKeywords,
+                resolvedTargetMedia,
+                followGateEnabled,
+                resolvedVariants,
+                resolvedPublicReplies,
+                hasActiveDmCard
+        );
         String followGateMessage = followGateProvided
                 ? (followGateEnabled
                         ? validateOptionalText(request.followGateMessage(), "Follow gate message", 640)
@@ -395,6 +434,10 @@ public class AutomationRuleService {
             throw new IllegalArgumentException(
                     "At least one active reply variant is required when rule is active"
             );
+        }
+
+        if (active && !rule.isActive()) {
+            enforceActiveRuleLimit(userId);
         }
 
         rule.setActive(active);
@@ -1018,5 +1061,157 @@ public class AutomationRuleService {
                 card.isActive(),
                 buttonResponses
         );
+    }
+
+    private void enforceRuleCreateEntitlements(
+            Long userId,
+            List<AutomationKeyword> keywords,
+            List<AutomationRuleMedia> targetMedia,
+            boolean followGateEnabled,
+            List<AutomationReplyVariant> variants,
+            List<AutomationPublicReply> publicReplies,
+            boolean hasActiveDmCard
+    ) {
+        if (entitlementService == null) {
+            return;
+        }
+        long limit = requireNumericLimit(
+                userId,
+                PlanFeatureKey.AUTOMATION_RULES,
+                "An active subscription plan is required to create automation rules",
+                "Your current plan does not allow creating automation rules"
+        );
+        long totalRules = ruleRepository.countByInstagramAccount_User_Id(userId);
+        if (totalRules >= limit) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Automation rule limit reached (" + totalRules + "/" + limit + ") for your current plan"
+            );
+        }
+        enforceFeatureUsage(
+                userId,
+                keywords,
+                targetMedia,
+                followGateEnabled,
+                variants,
+                publicReplies,
+                hasActiveDmCard
+        );
+    }
+
+    private void enforceRuleUpdateEntitlements(
+            Long userId,
+            AutomationRule existingRule,
+            boolean targetActive,
+            List<AutomationKeyword> keywords,
+            List<AutomationRuleMedia> targetMedia,
+            boolean followGateEnabled,
+            List<AutomationReplyVariant> variants,
+            List<AutomationPublicReply> publicReplies,
+            boolean hasActiveDmCard
+    ) {
+        if (entitlementService == null) {
+            return;
+        }
+        if (targetActive && !existingRule.isActive()) {
+            enforceActiveRuleLimit(userId);
+        } else {
+            requireNumericLimit(
+                    userId,
+                    PlanFeatureKey.AUTOMATION_RULES,
+                    "An active subscription plan is required to update automation rules",
+                    "Your current plan does not allow automation rules"
+            );
+        }
+        enforceFeatureUsage(
+                userId,
+                keywords,
+                targetMedia,
+                followGateEnabled,
+                variants,
+                publicReplies,
+                hasActiveDmCard
+        );
+    }
+
+    private void enforceActiveRuleLimit(Long userId) {
+        if (entitlementService == null) {
+            return;
+        }
+        long limit = requireNumericLimit(
+                userId,
+                PlanFeatureKey.AUTOMATION_RULES,
+                "An active subscription plan is required to activate automation rules",
+                "Your current plan does not allow automation rules"
+        );
+        long activeRules = ruleRepository.countByInstagramAccount_User_IdAndActiveTrue(userId);
+        if (activeRules >= limit) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Active automation rule limit reached (" + activeRules + "/" + limit + ") for your current plan"
+            );
+        }
+    }
+
+    private void enforceFeatureUsage(
+            Long userId,
+            List<AutomationKeyword> keywords,
+            List<AutomationRuleMedia> targetMedia,
+            boolean followGateEnabled,
+            List<AutomationReplyVariant> variants,
+            List<AutomationPublicReply> publicReplies,
+            boolean hasActiveDmCard
+    ) {
+        if (!keywords.isEmpty()) {
+            requireFeature(userId, PlanFeatureKey.KEYWORD_MATCHING, "Keyword matching");
+        }
+        if (!targetMedia.isEmpty()) {
+            requireFeature(userId, PlanFeatureKey.MEDIA_TARGETING, "Media targeting");
+        }
+        if (followGateEnabled) {
+            requireFeature(userId, PlanFeatureKey.FOLLOW_GATE, "Follow gate");
+        }
+        if (variants.size() > 1) {
+            requireFeature(userId, PlanFeatureKey.REPLY_VARIANTS, "Multiple reply variants");
+        }
+        if (!publicReplies.isEmpty()) {
+            requireFeature(userId, PlanFeatureKey.PUBLIC_REPLIES, "Public comment replies");
+        }
+        if (hasActiveDmCard) {
+            requireFeature(userId, PlanFeatureKey.DM_CARDS, "DM cards");
+        }
+    }
+
+    private long requireNumericLimit(
+            Long userId,
+            PlanFeatureKey featureKey,
+            String noSubscriptionMessage,
+            String missingEntitlementMessage
+    ) {
+        EntitlementResult<Long> result = entitlementService.getNumericLimit(userId, featureKey.key());
+        if (result.status() == EntitlementResult.Status.NO_ACTIVE_SUBSCRIPTION) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, noSubscriptionMessage);
+        }
+        if (result.status() != EntitlementResult.Status.AVAILABLE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, missingEntitlementMessage);
+        }
+        return result.value().orElse(0L);
+    }
+
+    private void requireFeature(Long userId, PlanFeatureKey featureKey, String featureLabel) {
+        EntitlementResult<Boolean> result = entitlementService.hasFeature(userId, featureKey.key());
+        if (result.status() == EntitlementResult.Status.NO_ACTIVE_SUBSCRIPTION) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "An active subscription plan is required to use " + featureLabel
+            );
+        }
+        if (result.status() != EntitlementResult.Status.AVAILABLE
+                || !Boolean.TRUE.equals(result.value().orElse(false))) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    featureLabel + " is not included in your current plan"
+            );
+        }
     }
 }

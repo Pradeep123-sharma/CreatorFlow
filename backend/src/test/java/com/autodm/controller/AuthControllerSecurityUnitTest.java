@@ -30,7 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "app.rate-limit.auth.store=memory",
-        "app.rate-limit.auth.max-requests=100"
+        "app.rate-limit.auth.max-requests=100",
+        "app.frontend-url="
 })
 class AuthControllerSecurityUnitTest {
 

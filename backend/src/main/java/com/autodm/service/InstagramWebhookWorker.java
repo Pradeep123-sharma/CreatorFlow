@@ -28,6 +28,7 @@ public class InstagramWebhookWorker {
     private final PrivateReplyExecutionService executionService;
     private final WebhookEventClaimService claimService;
     private final ActivityLogService activityLogService;
+    private final UsageQuotaService usageQuotaService;
     private final String workerId = "worker-" + UUID.randomUUID().toString().substring(0, 8);
     private final ExecutorService executorService;
     private final Semaphore concurrencyLimiter;
@@ -60,12 +61,44 @@ public class InstagramWebhookWorker {
                 leaseSeconds, maxBatchesPerTick, true, 5, 15, 300);
     }
 
+    public InstagramWebhookWorker(
+            WebhookEventClaimService claimService,
+            InstagramWebhookEventRepository eventRepository,
+            PrivateReplyExecutionService executionService,
+            ActivityLogService activityLogService,
+            int batchSize,
+            int concurrency,
+            int leaseSeconds,
+            int maxBatchesPerTick,
+            boolean virtualThreads,
+            int maxRetries,
+            int retryBaseDelaySeconds,
+            int retryMaxDelaySeconds
+    ) {
+        this(
+                claimService,
+                eventRepository,
+                executionService,
+                activityLogService,
+                null,
+                batchSize,
+                concurrency,
+                leaseSeconds,
+                maxBatchesPerTick,
+                virtualThreads,
+                maxRetries,
+                retryBaseDelaySeconds,
+                retryMaxDelaySeconds
+        );
+    }
+
     @Autowired
     public InstagramWebhookWorker(
             WebhookEventClaimService claimService,
             InstagramWebhookEventRepository eventRepository,
             PrivateReplyExecutionService executionService,
             ActivityLogService activityLogService,
+            UsageQuotaService usageQuotaService,
             @Value("${meta.worker.batch-size:50}") int batchSize,
             @Value("${meta.worker.concurrency:20}") int concurrency,
             @Value("${meta.worker.lease-seconds:120}") int leaseSeconds,
@@ -79,6 +112,7 @@ public class InstagramWebhookWorker {
         this.eventRepository = eventRepository;
         this.executionService = executionService;
         this.activityLogService = activityLogService;
+        this.usageQuotaService = usageQuotaService;
         this.batchSize = Math.max(1, batchSize);
         this.leaseSeconds = Math.max(10, leaseSeconds);
         this.maxBatchesPerTick = Math.max(1, maxBatchesPerTick);
@@ -185,6 +219,7 @@ public class InstagramWebhookWorker {
                         retryOrFail(eventId, result.reason());
                     } else {
                         eventRepository.completeEvent(eventId, "FAILED");
+                        releaseQuotaForFailedEvent(eventId);
                         recordWorkerFailure(eventId, result.reason());
                         log.info("Webhook event {} completed: {} - {}", eventId, result.status(), result.reason());
                     }
@@ -205,6 +240,7 @@ public class InstagramWebhookWorker {
         String sanitizedError = sanitizeErrorCode(errorCode);
         if (maxRetries <= 0) {
             eventRepository.completeEvent(eventId, "FAILED");
+            releaseQuotaForFailedEvent(eventId);
             recordWorkerFailure(eventId, sanitizedError);
             return;
         }
@@ -219,9 +255,22 @@ public class InstagramWebhookWorker {
                     eventId, currentRetryCount + 1, delaySeconds, sanitizedError);
         } else {
             eventRepository.completeEvent(eventId, "FAILED");
+            releaseQuotaForFailedEvent(eventId);
             recordWorkerFailure(eventId, sanitizedError);
             log.error("Webhook event {} marked FAILED after exhausting {} retries (reason={})",
                     eventId, maxRetries, sanitizedError);
+        }
+    }
+
+    private void releaseQuotaForFailedEvent(Long eventId) {
+        if (usageQuotaService == null || eventId == null || eventId <= 0) {
+            return;
+        }
+        try {
+            usageQuotaService.releaseReservedForWebhookEvent(eventId);
+        } catch (RuntimeException ex) {
+            log.warn("Failed to release quota reservation for failed eventId={}: {}",
+                    eventId, ex.getMessage());
         }
     }
 

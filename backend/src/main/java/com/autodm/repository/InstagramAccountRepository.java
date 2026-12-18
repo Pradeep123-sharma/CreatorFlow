@@ -18,6 +18,8 @@ public interface InstagramAccountRepository
 
     List<InstagramAccount> findAllByUserId(Long userId);
 
+    List<InstagramAccount> findAllByUserIdOrderByIdAsc(Long userId);
+
     Optional<InstagramAccount> findByIgUserId(
             String igUserId);
 

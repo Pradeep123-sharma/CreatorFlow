@@ -1,0 +1,19 @@
+package com.autodm.dto;
+
+import com.autodm.enums.BillingInterval;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+
+public record PlanMetadataRequest(
+        @NotBlank @Size(max = 100) String name,
+        @Size(max = 2000) String description,
+        @NotNull @PositiveOrZero Long priceMinor,
+        @NotBlank @Pattern(regexp = "^[A-Z]{3}$") String currency,
+        @NotNull BillingInterval billingInterval,
+        @Min(1) int billingIntervalCount
+) {
+}

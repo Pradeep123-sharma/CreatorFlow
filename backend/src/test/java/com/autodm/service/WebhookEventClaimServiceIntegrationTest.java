@@ -63,7 +63,9 @@ class WebhookEventClaimServiceIntegrationTest {
     @BeforeEach
     void verifyTestDatabase() throws SQLException {
         try (var connection = dataSource.getConnection()) {
-            assertEquals("auto_dm_test", connection.getCatalog(), "Tests must run only on auto_dm_test");
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    "auto_dm_test".equals(connection.getCatalog()) || "auto_dm_test_isolated".equals(connection.getCatalog()),
+                    "Tests must run only on auto_dm_test or auto_dm_test_isolated");
             safeDatabase = true;
         }
     }

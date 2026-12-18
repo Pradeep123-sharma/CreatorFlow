@@ -53,6 +53,7 @@ public class AuthService {
     private final long passwordResetTtlMinutes;
     private final long resendCooldownSeconds;
     private final List<String> bootstrapAdminEmails;
+    private final SubscriptionService subscriptionService;
 
     @Autowired
     public AuthService(
@@ -66,7 +67,8 @@ public class AuthService {
             @Value("${app.auth.email-verification-ttl-minutes:1440}") long emailVerificationTtlMinutes,
             @Value("${app.auth.password-reset-ttl-minutes:30}") long passwordResetTtlMinutes,
             @Value("${app.auth.resend-cooldown-seconds:60}") long resendCooldownSeconds,
-            @Value("${app.admin.bootstrap-emails:}") String bootstrapAdminEmailsCsv
+            @Value("${app.admin.bootstrap-emails:}") String bootstrapAdminEmailsCsv,
+            SubscriptionService subscriptionService
     ) {
         this(
                 userRepository,
@@ -80,7 +82,8 @@ public class AuthService {
                 emailVerificationTtlMinutes,
                 passwordResetTtlMinutes,
                 resendCooldownSeconds,
-                AdminBootstrapRunner.parseEmails(bootstrapAdminEmailsCsv)
+                AdminBootstrapRunner.parseEmails(bootstrapAdminEmailsCsv),
+                subscriptionService
         );
     }
 
@@ -127,6 +130,38 @@ public class AuthService {
             long resendCooldownSeconds,
             List<String> bootstrapAdminEmails
     ) {
+        this(
+                userRepository,
+                tokenRepository,
+                passwordEncoder,
+                transactionalEmailService,
+                emailTemplateService,
+                transactionTemplate,
+                clock,
+                requireEmailVerification,
+                emailVerificationTtlMinutes,
+                passwordResetTtlMinutes,
+                resendCooldownSeconds,
+                bootstrapAdminEmails,
+                null
+        );
+    }
+
+    AuthService(
+            UserRepository userRepository,
+            AuthActionTokenRepository tokenRepository,
+            PasswordEncoder passwordEncoder,
+            TransactionalEmailService transactionalEmailService,
+            EmailTemplateService emailTemplateService,
+            TransactionTemplate transactionTemplate,
+            Clock clock,
+            boolean requireEmailVerification,
+            long emailVerificationTtlMinutes,
+            long passwordResetTtlMinutes,
+            long resendCooldownSeconds,
+            List<String> bootstrapAdminEmails,
+            SubscriptionService subscriptionService
+    ) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -139,6 +174,7 @@ public class AuthService {
         this.passwordResetTtlMinutes = Math.max(1L, passwordResetTtlMinutes);
         this.resendCooldownSeconds = Math.max(0L, resendCooldownSeconds);
         this.bootstrapAdminEmails = bootstrapAdminEmails == null ? List.of() : bootstrapAdminEmails;
+        this.subscriptionService = subscriptionService;
     }
 
     public record RegisterResult(boolean verificationRequired, boolean emailSent) {}
@@ -180,6 +216,9 @@ public class AuthService {
             }
 
             if (!requireEmailVerification) {
+                if (subscriptionService != null) {
+                    subscriptionService.ensureDefaultFreeSubscriptionIfEligible(user.getId());
+                }
                 return null;
             }
 
@@ -251,6 +290,9 @@ public class AuthService {
         }
         userRepository.save(user);
         tokenRepository.invalidateActiveTokens(user.getId(), AuthActionTokenType.EMAIL_VERIFICATION, now);
+        if (subscriptionService != null) {
+            subscriptionService.ensureDefaultFreeSubscriptionIfEligible(user.getId());
+        }
 
         return new VerifyEmailResult(true, "Email verified successfully. You can now log in.");
     }

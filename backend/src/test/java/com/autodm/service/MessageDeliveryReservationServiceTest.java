@@ -57,17 +57,8 @@ class MessageDeliveryReservationServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-
-        try (var connection = dataSource.getConnection()) {
-
-            assertEquals(
-                    "auto_dm_test",
-                    connection.getCatalog(),
-                    "Tests must run only on auto_dm_test"
-            );
-
-            safeDatabase = true;
-        }
+        com.autodm.TestDatabaseGuard.assertTestDatabase(dataSource);
+        safeDatabase = true;
 
         String suffix = UUID.randomUUID()
                 .toString()

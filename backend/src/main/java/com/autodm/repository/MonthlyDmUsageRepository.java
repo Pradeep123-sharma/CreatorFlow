@@ -60,13 +60,16 @@ public interface MonthlyDmUsageRepository extends JpaRepository<MonthlyDmUsage, 
 
     @Modifying
     @Query(value = """
-            INSERT INTO monthly_dm_usage (user_id, instagram_account_id, usage_month, sent_count)
-            SELECT d.user_id, d.instagram_account_id, :usageMonth, 1
+            INSERT INTO monthly_dm_usage (user_id, instagram_account_id, ig_user_id, usage_month, sent_count)
+            SELECT d.user_id, d.instagram_account_id, a.ig_user_id, :usageMonth, 1
             FROM message_deliveries d
+            JOIN instagram_accounts a ON a.id = d.instagram_account_id
             WHERE d.id = :deliveryId
               AND d.user_id IS NOT NULL
               AND d.instagram_account_id IS NOT NULL
             ON DUPLICATE KEY UPDATE
+                instagram_account_id = VALUES(instagram_account_id),
+                ig_user_id = COALESCE(monthly_dm_usage.ig_user_id, VALUES(ig_user_id)),
                 sent_count = monthly_dm_usage.sent_count + 1
             """, nativeQuery = true)
     int incrementForDelivery(
@@ -76,14 +79,33 @@ public interface MonthlyDmUsageRepository extends JpaRepository<MonthlyDmUsage, 
 
     @Modifying
     @Query(value = """
-            INSERT INTO monthly_dm_usage (user_id, instagram_account_id, usage_month, sent_count)
-            VALUES (:userId, :instagramAccountId, :usageMonth, 1)
+            INSERT INTO monthly_dm_usage (user_id, instagram_account_id, ig_user_id, usage_month, sent_count)
+            SELECT :userId, a.id, a.ig_user_id, :usageMonth, 1
+            FROM instagram_accounts a
+            WHERE a.id = :instagramAccountId
+              AND a.user_id = :userId
             ON DUPLICATE KEY UPDATE
+                instagram_account_id = VALUES(instagram_account_id),
+                ig_user_id = COALESCE(monthly_dm_usage.ig_user_id, VALUES(ig_user_id)),
                 sent_count = monthly_dm_usage.sent_count + 1
             """, nativeQuery = true)
     int incrementForAccount(
             @Param("userId") Long userId,
             @Param("instagramAccountId") Long instagramAccountId,
             @Param("usageMonth") String usageMonth
+    );
+
+    @Modifying
+    @Query(value = """
+            UPDATE monthly_dm_usage
+            SET instagram_account_id = :instagramAccountId
+            WHERE user_id = :userId
+              AND ig_user_id = :igUserId
+              AND (instagram_account_id IS NULL OR instagram_account_id <> :instagramAccountId)
+            """, nativeQuery = true)
+    int relinkAccountUsage(
+            @Param("userId") Long userId,
+            @Param("igUserId") String igUserId,
+            @Param("instagramAccountId") Long instagramAccountId
     );
 }

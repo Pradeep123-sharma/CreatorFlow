@@ -83,17 +83,7 @@ class InstagramWebhookControllerTest {
 
     @BeforeEach
     void setUp() throws SQLException {
-
-
-        try (var connection = dataSource.getConnection()) {
-
-            assertEquals(
-                    "auto_dm_test",
-                    connection.getCatalog(),
-                    "Tests must run only on auto_dm_test"
-            );
-        }
-
+        com.autodm.TestDatabaseGuard.assertTestDatabase(dataSource);
 
         mockMvc = MockMvcBuilders
                 .webAppContextSetup(context)

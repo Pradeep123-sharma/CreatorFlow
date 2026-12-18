@@ -117,9 +117,9 @@ public class DashboardDeliveryService {
         List<AccountMonthlyDmUsageResponse> monthlyUsageByAccount = monthlyDmUsageService != null
                 ? monthlyDmUsageService.getMonthlyUsageByAccount(userId)
                 : List.of();
-        long monthlyDmCount = monthlyUsageByAccount.stream()
-                .mapToLong(AccountMonthlyDmUsageResponse::sentCount)
-                .sum();
+        long monthlyDmCount = monthlyDmUsageService != null
+                ? monthlyDmUsageService.getTotalSentCountForUser(userId)
+                : 0L;
 
         return new DashboardSummaryResponse(
                 connectedAccountsCount,

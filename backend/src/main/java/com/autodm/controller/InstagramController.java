@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
@@ -379,6 +380,22 @@ public class InstagramController {
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "connection_failed",
                     "Instagram connection failed",
+                    targetFrontendUrl
+            );
+        } catch (ResponseStatusException ex) {
+            HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+            if (status == null) {
+                status = HttpStatus.FORBIDDEN;
+            }
+            String message = (ex.getReason() != null && !ex.getReason().isBlank())
+                    ? ex.getReason()
+                    : "Plan limit reached for connecting Instagram accounts";
+            log.warn("Instagram OAuth callback blocked for user={}: {}", resolvedEmail, message);
+            return callbackError(
+                    browserRedirect,
+                    status,
+                    "plan_limit_reached",
+                    message,
                     targetFrontendUrl
             );
         } catch (RuntimeException ex) {

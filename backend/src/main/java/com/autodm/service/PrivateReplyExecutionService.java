@@ -6,6 +6,8 @@ import com.autodm.dto.PrivateReplyResponse;
 import com.autodm.dto.SelectedAutomationRule;
 import com.autodm.enums.ActivityEventType;
 import com.autodm.enums.FollowerCheckStatus;
+import com.autodm.enums.PlanFeatureKey;
+import com.autodm.enums.QuotaReservationOutcome;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,8 @@ public class PrivateReplyExecutionService {
     private final AccountReplyRateLimiter accountRateLimiter;
     private final FollowGateService followGateService;
     private final ActivityLogService activityLogService;
+    private final UsageQuotaService usageQuotaService;
+    private final EntitlementService entitlementService;
 
     public PrivateReplyExecutionService(
             PrivateReplyEligibilityService eligibilityService,
@@ -49,6 +53,8 @@ public class PrivateReplyExecutionService {
                 statusService,
                 JsonMapper.builder().build(),
                 AccountReplyRateLimiter.unlimited(),
+                null,
+                null,
                 null,
                 null
         );
@@ -74,6 +80,8 @@ public class PrivateReplyExecutionService {
                 statusService,
                 objectMapper,
                 AccountReplyRateLimiter.unlimited(),
+                null,
+                null,
                 null,
                 null
         );
@@ -132,7 +140,6 @@ public class PrivateReplyExecutionService {
         );
     }
 
-    @Autowired
     public PrivateReplyExecutionService(
             PrivateReplyEligibilityService eligibilityService,
             AutomationRuleSelectionService selectionService,
@@ -146,6 +153,39 @@ public class PrivateReplyExecutionService {
             FollowGateService followGateService,
             ActivityLogService activityLogService
     ) {
+        this(
+                eligibilityService,
+                selectionService,
+                messagingClient,
+                accessTokenService,
+                finalEligibilityService,
+                reservationService,
+                statusService,
+                objectMapper,
+                accountRateLimiter,
+                followGateService,
+                activityLogService,
+                null,
+                null
+        );
+    }
+
+    @Autowired
+    public PrivateReplyExecutionService(
+            PrivateReplyEligibilityService eligibilityService,
+            AutomationRuleSelectionService selectionService,
+            InstagramMessagingClient messagingClient,
+            InstagramAccessTokenService accessTokenService,
+            FinalPrivateReplyEligibilityService finalEligibilityService,
+            MessageDeliveryReservationService reservationService,
+            MessageDeliveryStatusService statusService,
+            ObjectMapper objectMapper,
+            AccountReplyRateLimiter accountRateLimiter,
+            FollowGateService followGateService,
+            ActivityLogService activityLogService,
+            UsageQuotaService usageQuotaService,
+            EntitlementService entitlementService
+    ) {
         this.eligibilityService = eligibilityService;
         this.selectionService = selectionService;
         this.messagingClient = messagingClient;
@@ -157,6 +197,8 @@ public class PrivateReplyExecutionService {
         this.accountRateLimiter = accountRateLimiter;
         this.followGateService = followGateService;
         this.activityLogService = activityLogService;
+        this.usageQuotaService = usageQuotaService;
+        this.entitlementService = entitlementService;
     }
 
     public PrivateReplyExecutionResult executePrivateReply(Long eventId) {
@@ -246,7 +288,25 @@ public class PrivateReplyExecutionService {
             return skipClaimedDelivery(eventId, deliveryId, "MESSAGING_DISABLED");
         }
 
-        if (rule.followGateEnabled() && followGateService != null) {
+        if (usageQuotaService != null) {
+            QuotaReservationOutcome quotaOutcome = usageQuotaService.reserve(
+                    rule.userId(),
+                    eventId,
+                    deliveryId,
+                    PlanFeatureKey.MONTHLY_DM.key(),
+                    rule.igAccountId()
+            );
+            if (quotaOutcome != QuotaReservationOutcome.RESERVED
+                    && quotaOutcome != QuotaReservationOutcome.ALREADY_RESERVED) {
+                String skipReason = mapQuotaSkipReason(quotaOutcome);
+                recordRuleActivity(eventId, rule, ActivityEventType.FAILED, "Blocked by plan quota: " + skipReason);
+                return skipClaimedDelivery(eventId, deliveryId, skipReason);
+            }
+        }
+
+        if (rule.followGateEnabled()
+                && followGateService != null
+                && isFeatureAllowed(rule.userId(), PlanFeatureKey.FOLLOW_GATE)) {
             FollowerCheckStatus followerStatus =
                     messagingClient.checkFollowerStatus(rule.commenterId(), accessToken);
             if (followerStatus != FollowerCheckStatus.FOLLOWING) {
@@ -254,9 +314,17 @@ public class PrivateReplyExecutionService {
             }
         }
 
+        boolean allowDmCard = rule.dmCard() != null
+                && isFeatureAllowed(rule.userId(), PlanFeatureKey.DM_CARDS);
+        if (rule.dmCard() != null && !allowDmCard
+                && (rule.replyMessage() == null || rule.replyMessage().isBlank())) {
+            recordRuleActivity(eventId, rule, ActivityEventType.FAILED, "Blocked: DM cards not included in current plan");
+            return skipClaimedDelivery(eventId, deliveryId, "DM_CARDS_NOT_INCLUDED");
+        }
+
         PrivateReplyResponse response;
         try {
-            response = rule.dmCard() != null
+            response = allowDmCard
                     ? messagingClient.sendPrivateReply(
                             rule.igAccountId(),
                             rule.commentId(),
@@ -355,6 +423,9 @@ public class PrivateReplyExecutionService {
     }
 
     private void postPublicCommentReplyIfConfigured(SelectedAutomationRule rule, String accessToken) {
+        if (!isFeatureAllowed(rule.userId(), PlanFeatureKey.PUBLIC_REPLIES)) {
+            return;
+        }
         if (rule.publicReplyMessage() != null && !rule.publicReplyMessage().isBlank()) {
             try {
                 String replyResponse = messagingClient.postPublicCommentReply(
@@ -399,6 +470,28 @@ public class PrivateReplyExecutionService {
     private boolean hasRuleChanged(Long eventId, SelectedAutomationRule expectedRule) {
         var currentRule = selectionService.selectRule(eventId);
         return currentRule.isEmpty() || !expectedRule.equals(currentRule.get());
+    }
+
+    private boolean isFeatureAllowed(Long userId, PlanFeatureKey featureKey) {
+        if (entitlementService == null || userId == null) {
+            return true;
+        }
+        EntitlementResult<Boolean> result = entitlementService.hasFeature(userId, featureKey.key());
+        return result.status() == EntitlementResult.Status.AVAILABLE
+                && Boolean.TRUE.equals(result.value().orElse(false));
+    }
+
+    private static String mapQuotaSkipReason(QuotaReservationOutcome outcome) {
+        return switch (outcome) {
+            case NO_ACTIVE_SUBSCRIPTION -> "NO_ACTIVE_SUBSCRIPTION";
+            case QUOTA_EXHAUSTED -> "MONTHLY_DM_QUOTA_EXHAUSTED";
+            case MISSING_LIMIT, INVALID_LIMIT -> "PLAN_LIMIT_UNAVAILABLE";
+            case ALREADY_COMMITTED -> "QUOTA_ALREADY_COMMITTED";
+            case ALREADY_RELEASED -> "QUOTA_ALREADY_RELEASED";
+            case IN_PROGRESS, UNKNOWN, CONFLICT, RESERVATION_NOT_FOUND -> "QUOTA_RESERVATION_REJECTED";
+            case RESERVED, ALREADY_RESERVED -> "RESERVED";
+            default -> "QUOTA_RESERVATION_REJECTED";
+        };
     }
 
     private PrivateReplyExecutionResult result(Long eventId, String status, String reason) {

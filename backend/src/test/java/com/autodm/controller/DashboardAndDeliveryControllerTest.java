@@ -68,6 +68,15 @@ class DashboardAndDeliveryControllerTest {
     @Autowired
     private MessageDeliveryRepository deliveryRepository;
 
+    @Autowired
+    private com.autodm.repository.SubscriptionPlanRepository planRepository;
+
+    @Autowired
+    private com.autodm.repository.PlanEntitlementRepository entitlementRepository;
+
+    @Autowired
+    private com.autodm.service.SubscriptionService subscriptionService;
+
     private MockMvc mockMvc;
 
     private String emailA;
@@ -79,9 +88,7 @@ class DashboardAndDeliveryControllerTest {
 
     @BeforeEach
     void setUp() throws SQLException {
-        try (var connection = dataSource.getConnection()) {
-            assertEquals("auto_dm_test", connection.getCatalog(), "Tests must run only on auto_dm_test");
-        }
+        com.autodm.TestDatabaseGuard.assertTestDatabase(dataSource);
 
         mockMvc = MockMvcBuilders
                 .webAppContextSetup(context)
@@ -93,6 +100,9 @@ class DashboardAndDeliveryControllerTest {
 
         userA = userRepository.saveAndFlush(User.builder().email(emailA).passwordHash("hash").build());
         userB = userRepository.saveAndFlush(User.builder().email(emailB).passwordHash("hash").build());
+        com.autodm.TestPlanHelper.grantFullTestPlan(
+                planRepository, entitlementRepository, subscriptionService, userA.getId(), userB.getId()
+        );
 
         String igA = "178414" + Math.abs(UUID.randomUUID().getMostSignificantBits());
         String igB = "178414" + Math.abs(UUID.randomUUID().getMostSignificantBits());

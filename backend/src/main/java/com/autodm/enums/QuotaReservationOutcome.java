@@ -1,0 +1,18 @@
+package com.autodm.enums;
+
+public enum QuotaReservationOutcome {
+    RESERVED,
+    ALREADY_RESERVED,
+    UNKNOWN,
+    COMMITTED,
+    ALREADY_COMMITTED,
+    RELEASED,
+    ALREADY_RELEASED,
+    QUOTA_EXHAUSTED,
+    NO_ACTIVE_SUBSCRIPTION,
+    MISSING_LIMIT,
+    INVALID_LIMIT,
+    RESERVATION_NOT_FOUND,
+    IN_PROGRESS,
+    CONFLICT
+}

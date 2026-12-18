@@ -128,9 +128,32 @@ public class MonthlyDmUsageService {
         List<MonthlyDmUsage> rows = usageRepository.findAllByUserIdAndUsageMonth(userId, month);
         Map<Long, Long> counts = new HashMap<>();
         for (MonthlyDmUsage row : rows) {
-            counts.put(row.getInstagramAccountId(), row.getSentCount());
+            if (row.getInstagramAccountId() != null) {
+                counts.put(row.getInstagramAccountId(), row.getSentCount());
+            }
         }
         return counts;
+    }
+
+    @Transactional(readOnly = true)
+    public long getTotalSentCountForUser(Long userId) {
+        if (userId == null) {
+            return 0L;
+        }
+        String month = currentMonth();
+        long dbTotal = usageRepository.sumSentCountByUserIdAndUsageMonth(userId, month);
+        long connectedTotal = getSentCountMapForUser(userId).values().stream()
+                .mapToLong(Long::longValue)
+                .sum();
+        return Math.max(dbTotal, connectedTotal);
+    }
+
+    @Transactional
+    public void relinkAccountUsage(Long userId, String igUserId, Long instagramAccountId) {
+        if (userId == null || igUserId == null || igUserId.isBlank() || instagramAccountId == null) {
+            return;
+        }
+        usageRepository.relinkAccountUsage(userId, igUserId.strip(), instagramAccountId);
     }
 
     @Transactional(readOnly = true)

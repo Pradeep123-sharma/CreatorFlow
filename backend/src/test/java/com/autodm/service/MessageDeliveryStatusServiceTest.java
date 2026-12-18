@@ -1,6 +1,7 @@
 package com.autodm.service;
 
 import com.autodm.dto.PrivateReplyResponse;
+import com.autodm.enums.QuotaReservationOutcome;
 import com.autodm.repository.MessageDeliveryRepository;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -105,6 +106,41 @@ class MessageDeliveryStatusServiceTest {
                         "UNKNOWN",
                         "META_DELIVERY_UNKNOWN"
                 );
+    }
+
+    @Test
+    void shouldKeepQuotaReservedForUnknownDeliveryOutcome() {
+        var quotaService = mock(UsageQuotaService.class);
+        service = new MessageDeliveryStatusService(deliveryRepository, null, quotaService);
+        when(deliveryRepository.markDeliveryUnsuccessful(
+                DELIVERY_ID,
+                "UNKNOWN",
+                "META_DELIVERY_UNKNOWN"
+        )).thenReturn(1);
+        when(quotaService.markUnknownForDelivery(DELIVERY_ID))
+                .thenReturn(QuotaReservationOutcome.UNKNOWN);
+
+        service.markUnknown(DELIVERY_ID, "META_DELIVERY_UNKNOWN");
+
+        verify(quotaService).markUnknownForDelivery(DELIVERY_ID);
+        verify(quotaService, never()).releaseForDelivery(DELIVERY_ID);
+    }
+
+    @Test
+    void shouldReleaseQuotaAfterDefinitiveDeliveryFailure() {
+        var quotaService = mock(UsageQuotaService.class);
+        service = new MessageDeliveryStatusService(deliveryRepository, null, quotaService);
+        when(deliveryRepository.markDeliveryUnsuccessful(
+                DELIVERY_ID,
+                "FAILED",
+                "META_HTTP_400"
+        )).thenReturn(1);
+        when(quotaService.releaseForDelivery(DELIVERY_ID))
+                .thenReturn(QuotaReservationOutcome.RELEASED);
+
+        service.markFailed(DELIVERY_ID, "META_HTTP_400");
+
+        verify(quotaService).releaseForDelivery(DELIVERY_ID);
     }
 
 

@@ -7,11 +7,14 @@ import com.autodm.entity.AutomationPublicReply;
 import com.autodm.entity.AutomationReplyVariant;
 import com.autodm.entity.AutomationRule;
 import com.autodm.entity.DmCardButton;
+import com.autodm.entity.InstagramAccount;
 import com.autodm.entity.InstagramWebhookEvent;
 
+import com.autodm.enums.PlanFeatureKey;
 import com.autodm.enums.WebhookEventStatus;
 
 import com.autodm.repository.AutomationRuleRepository;
+import com.autodm.repository.InstagramAccountRepository;
 import com.autodm.repository.InstagramWebhookEventRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,12 +37,25 @@ public class AutomationRuleSelectionService {
 
     private final AutomationRuleCache ruleCache;
 
+    private final EntitlementService entitlementService;
+
+    private final InstagramAccountRepository accountRepository;
+
     public AutomationRuleSelectionService(
             AutomationRuleRepository ruleRepository,
             InstagramWebhookEventRepository eventRepository,
             KeywordMatchingService matchingService
     ) {
-        this(ruleRepository, eventRepository, matchingService, new AutomationRuleCache(0));
+        this(ruleRepository, eventRepository, matchingService, new AutomationRuleCache(0), null, null);
+    }
+
+    public AutomationRuleSelectionService(
+            AutomationRuleRepository ruleRepository,
+            InstagramWebhookEventRepository eventRepository,
+            KeywordMatchingService matchingService,
+            AutomationRuleCache ruleCache
+    ) {
+        this(ruleRepository, eventRepository, matchingService, ruleCache, null, null);
     }
 
     @Autowired
@@ -47,12 +63,16 @@ public class AutomationRuleSelectionService {
             AutomationRuleRepository ruleRepository,
             InstagramWebhookEventRepository eventRepository,
             KeywordMatchingService matchingService,
-            AutomationRuleCache ruleCache
+            AutomationRuleCache ruleCache,
+            EntitlementService entitlementService,
+            InstagramAccountRepository accountRepository
     ) {
         this.ruleRepository = ruleRepository;
         this.eventRepository = eventRepository;
         this.matchingService = matchingService;
         this.ruleCache = ruleCache;
+        this.entitlementService = entitlementService;
+        this.accountRepository = accountRepository;
     }
 
 
@@ -118,12 +138,29 @@ public class AutomationRuleSelectionService {
         }
 
 
+        if (!isAccountEligibleForCurrentPlan(userId, accountId)) {
+            return Optional.empty();
+        }
+
+        if (entitlementService != null && !isFeatureEnabled(userId, PlanFeatureKey.KEYWORD_MATCHING)) {
+            return Optional.empty();
+        }
+
+        java.util.Set<Long> eligibleRuleIds = resolveEligibleRuleIdsForCurrentPlan(userId);
+        if (eligibleRuleIds != null && eligibleRuleIds.isEmpty()) {
+            return Optional.empty();
+        }
+
+        boolean allowMediaTargeting = isFeatureEnabled(userId, PlanFeatureKey.MEDIA_TARGETING);
+
         List<AutomationRule> accountRules = ruleCache.getOrLoad(
                 accountId,
                 () -> ruleRepository.findActiveRulesForAccount(accountId, userId)
         );
 
         var eligibleRules = accountRules.stream()
+                .filter(rule -> eligibleRuleIds == null || eligibleRuleIds.contains(rule.getId()))
+                .filter(rule -> allowMediaTargeting || !usesMediaTargeting(rule))
                 .filter(rule -> rule.matchesMediaId(event.getMediaId()))
                 .filter(rule ->
                         rule.getCreatedAt() != null
@@ -277,7 +314,11 @@ public class AutomationRuleSelectionService {
         if (activeVariants.isEmpty()) {
             return Optional.empty();
         }
-        if (activeVariants.size() == 1) {
+        Long ownerUserId = rule.getInstagramAccount() != null && rule.getInstagramAccount().getUser() != null
+                ? rule.getInstagramAccount().getUser().getId()
+                : null;
+        if (activeVariants.size() == 1
+                || (ownerUserId != null && !isFeatureEnabled(ownerUserId, PlanFeatureKey.REPLY_VARIANTS))) {
             return Optional.of(activeVariants.get(0));
         }
 
@@ -350,6 +391,67 @@ public class AutomationRuleSelectionService {
                 && variant.getWeight() > 0
                 && variant.getReplyMessage() != null
                 && !variant.getReplyMessage().isBlank();
+    }
+
+    private boolean isAccountEligibleForCurrentPlan(Long userId, Long accountId) {
+        if (entitlementService == null || accountRepository == null) {
+            return true;
+        }
+        EntitlementResult<Long> limitResult =
+                entitlementService.getNumericLimit(userId, PlanFeatureKey.INSTAGRAM_ACCOUNTS.key());
+        if (limitResult.status() == EntitlementResult.Status.NO_ACTIVE_SUBSCRIPTION) {
+            return false;
+        }
+        long limit = limitResult.status() == EntitlementResult.Status.AVAILABLE
+                ? limitResult.value().orElse(0L)
+                : 1L;
+        if (limit <= 0L) {
+            return false;
+        }
+        List<InstagramAccount> ordered = accountRepository.findAllByUserIdOrderByIdAsc(userId);
+        int cap = (int) Math.min(limit, ordered.size());
+        for (int i = 0; i < cap; i++) {
+            if (Objects.equals(ordered.get(i).getId(), accountId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private java.util.Set<Long> resolveEligibleRuleIdsForCurrentPlan(Long userId) {
+        if (entitlementService == null) {
+            return null;
+        }
+        EntitlementResult<Long> limitResult =
+                entitlementService.getNumericLimit(userId, PlanFeatureKey.AUTOMATION_RULES.key());
+        if (limitResult.status() != EntitlementResult.Status.AVAILABLE) {
+            return java.util.Set.of();
+        }
+        long limit = limitResult.value().orElse(0L);
+        if (limit <= 0L) {
+            return java.util.Set.of();
+        }
+        List<Long> orderedRuleIds = ruleRepository.findActiveRuleIdsByUserIdOrdered(userId);
+        int cap = (int) Math.min(limit, orderedRuleIds.size());
+        return new java.util.HashSet<>(orderedRuleIds.subList(0, cap));
+    }
+
+    private boolean isFeatureEnabled(Long userId, PlanFeatureKey featureKey) {
+        if (entitlementService == null || userId == null) {
+            return true;
+        }
+        EntitlementResult<Boolean> result = entitlementService.hasFeature(userId, featureKey.key());
+        return result.status() == EntitlementResult.Status.AVAILABLE
+                && Boolean.TRUE.equals(result.value().orElse(false));
+    }
+
+    private static boolean usesMediaTargeting(AutomationRule rule) {
+        if (rule == null) {
+            return false;
+        }
+        boolean hasLegacyMedia = rule.getMediaId() != null && !rule.getMediaId().isBlank();
+        boolean hasTargetMedia = rule.getTargetMedia() != null && !rule.getTargetMedia().isEmpty();
+        return hasLegacyMedia || hasTargetMedia;
     }
 
     private static long mix64(long z) {
