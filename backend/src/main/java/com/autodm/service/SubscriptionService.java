@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -115,6 +116,12 @@ public class SubscriptionService {
         // Lock User before PaymentTransaction to maintain consistent lock ordering with checkout.
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        if (user.isDeleted() || user.isSuspended()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot activate subscription for a deleted or suspended account"
+            );
+        }
         PaymentTransaction payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
 
@@ -169,13 +176,31 @@ public class SubscriptionService {
             }
         }
 
+        Duration remainingPaidValidity = Duration.ZERO;
+        List<UserSubscription> currentActive = subscriptionRepository.findCurrentByUserId(
+                user.getId(),
+                SubscriptionStatus.ACTIVE,
+                now
+        );
+        for (UserSubscription active : currentActive) {
+            if (active.getPriceMinor() != null
+                    && active.getPriceMinor() > 0L
+                    && active.getExpiresAt() != null
+                    && active.getExpiresAt().isAfter(startsAt)) {
+                Duration activeRemaining = Duration.between(startsAt, active.getExpiresAt());
+                if (activeRemaining.compareTo(remainingPaidValidity) > 0) {
+                    remainingPaidValidity = activeRemaining;
+                }
+            }
+        }
+
         subscriptionRepository.cancelActiveSubscriptionsForUser(user.getId());
 
         Instant expiresAt = calculateExpiry(
                 startsAt,
                 payment.getBillingIntervalSnapshot(),
                 payment.getBillingIntervalCountSnapshot()
-        );
+        ).plus(remainingPaidValidity);
         if (!subscriptionRepository.findOverlappingActiveByUserId(user.getId(), startsAt, expiresAt).isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -228,7 +253,8 @@ public class SubscriptionService {
             return Optional.empty();
         }
         SubscriptionPlan freePlan = freePlanOpt.get();
-        if (freePlan.getPriceMinor() == null || freePlan.getPriceMinor() != 0L) {
+        if (!freePlan.isActive() || freePlan.isEnterprise()
+                || freePlan.getPriceMinor() == null || freePlan.getPriceMinor() != 0L) {
             return Optional.empty();
         }
         validatePlan(freePlan);
@@ -273,7 +299,7 @@ public class SubscriptionService {
     }
 
     private boolean isEligibleForDefaultFreePlan(User user) {
-        return user.getRole() == UserRole.USER && !user.isSuspended();
+        return user.getRole() == UserRole.USER && !user.isSuspended() && !user.isDeleted();
     }
 
     private Optional<UserSubscription> findSingleCurrentActiveSubscription(Long userId, Instant now) {

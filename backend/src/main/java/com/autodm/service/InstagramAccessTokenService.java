@@ -70,6 +70,10 @@ public class InstagramAccessTokenService {
             );
         }
 
+        if (account.getUser() != null && account.getUser().isSuspended()) {
+            throw new IllegalStateException("ACCOUNT_SUSPENDED");
+        }
+
         if (account.getTokenExpiresAt() != null &&
                 !account.getTokenExpiresAt()
                         .isAfter(Instant.now())) {

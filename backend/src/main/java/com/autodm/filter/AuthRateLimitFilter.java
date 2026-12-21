@@ -22,7 +22,13 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             "/api/auth/verify-email",
             "/api/auth/resend-verification",
             "/api/auth/forgot-password",
-            "/api/auth/reset-password"
+            "/api/auth/reset-password",
+            "/api/account/email/change",
+            "/api/account/email/confirm",
+            "/api/account/password",
+            "/api/account/sessions/logout-all",
+            "/api/account/delete",
+            "/api/contact"
     );
     private static final int DEFAULT_MAX_BUCKETS = 50_000;
 
@@ -77,7 +83,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (!enabled || !"POST".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
-        String path = request.getServletPath();
+        String path = resolveApplicationPath(request);
         return !RATE_LIMITED_PATHS.contains(path);
     }
 
@@ -89,7 +95,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
         String remoteAddr = request.getRemoteAddr();
         String clientIp = (remoteAddr == null || remoteAddr.isBlank()) ? "unknown" : remoteAddr;
-        String key = request.getServletPath() + "|" + clientIp;
+        String key = resolveApplicationPath(request) + "|" + clientIp;
 
         long nowMillis = clock.millis();
         long retryAfterSeconds = store.checkAndConsume(key, maxRequests, windowMillis, nowMillis);
@@ -104,5 +110,21 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static String resolveApplicationPath(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        if (servletPath != null && !servletPath.isEmpty()) {
+            return servletPath;
+        }
+        String requestUri = request.getRequestURI();
+        if (requestUri == null) {
+            return "";
+        }
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath)) {
+            return requestUri.substring(contextPath.length());
+        }
+        return requestUri;
     }
 }

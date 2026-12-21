@@ -129,14 +129,16 @@ class Day4EngineActivityLoggingTest {
         var em = mock(EntityManager.class);
         var activityLogService = mock(ActivityLogService.class);
 
+        var entitlements = mock(EntitlementService.class);
+        when(entitlements.hasFeature(1L, "follow_gate")).thenReturn(EntitlementResult.available(true));
         var service = new FollowGateService(
                 sessionRepo, messaging, tokenService, statusService, em,
-                JsonMapper.builder().build(), activityLogService
+                JsonMapper.builder().build(), activityLogService, entitlements
         );
 
         User user = User.builder().id(1L).build();
         InstagramAccount acc = InstagramAccount.builder().id(5L).igUserId("ig-1").username("creator_a").build();
-        AutomationRule rule = AutomationRule.builder().id(9L).name("VIP Rule").build();
+        AutomationRule rule = AutomationRule.builder().id(9L).followGateEnabled(true).name("VIP Rule").build();
         InstagramWebhookEvent event = InstagramWebhookEvent.builder()
                 .id(11L).commenterUsername("fan_priya").commentText("VIP").build();
         MessageDelivery delivery = MessageDelivery.builder().id(77L).build();
@@ -159,6 +161,9 @@ class Day4EngineActivityLoggingTest {
                 .expiresAt(Instant.now().plusSeconds(3600))
                 .build();
 
+        when(sessionRepo.claimEvent("ig-1", "mid.check1")).thenReturn(1);
+        when(sessionRepo.claimEvent("ig-1", "mid.check2")).thenReturn(1);
+        when(sessionRepo.claimEvent("ig-1", "unlock:tok123")).thenReturn(1);
         when(sessionRepo.findByGateToken("tok123")).thenReturn(Optional.of(session));
         when(messaging.isMessagingEnabled()).thenReturn(true);
         when(tokenService.getAccessToken(1L, 5L, "ig-1")).thenReturn("tok");
@@ -171,7 +176,7 @@ class Day4EngineActivityLoggingTest {
                 .thenReturn(new PrivateReplyResponse("u-1", "mid.unlock"));
 
         String firstOutcome = service.handlePostbackEvent(
-                new InstagramPostbackEvent("ig-1", "u-1", "ig-1", "FOLLOW_GATE:tok123", null, null, null)
+                new InstagramPostbackEvent("ig-1", "u-1", "ig-1", "FOLLOW_GATE:tok123", null, "mid.check1", null)
         );
         assertEquals("STILL_NOT_FOLLOWING", firstOutcome);
         verify(activityLogService).record(
@@ -181,7 +186,7 @@ class Day4EngineActivityLoggingTest {
         );
 
         String secondOutcome = service.handlePostbackEvent(
-                new InstagramPostbackEvent("ig-1", "u-1", "ig-1", "FOLLOW_GATE:tok123", null, null, null)
+                new InstagramPostbackEvent("ig-1", "u-1", "ig-1", "FOLLOW_GATE:tok123", null, "mid.check2", null)
         );
         assertEquals("UNLOCKED", secondOutcome);
         verify(activityLogService).record(

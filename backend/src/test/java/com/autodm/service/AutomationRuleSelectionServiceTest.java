@@ -923,4 +923,16 @@ class AutomationRuleSelectionServiceTest {
         assertEquals(created.replyVariants().get(1).id(), selected.replyVariantId());
         assertEquals("Active second", selected.replyMessage());
     }
+
+    @Test
+    void storyRequiresExplicitMatchingMediaEvenWithHigherPriorityGlobalRule() {
+        createOlderRule(emailA, accountIdA, "LINK", MatchType.EXACT, null, true, 500);
+        Long id = createEvent("LINK", MEDIA_ID);
+        var event = eventRepository.findById(id).orElseThrow();
+        event.setCommentId(StoryReply.key(UUID.randomUUID().toString()));
+        eventRepository.saveAndFlush(event);
+        assertTrue(selectionService.selectRule(id).isEmpty());
+        Long ruleId = createOlderRule(emailA, accountIdA, "LINK", MatchType.EXACT, MEDIA_ID, true, 100);
+        assertEquals(ruleId, selectionService.selectRule(id).orElseThrow().ruleId());
+    }
 }

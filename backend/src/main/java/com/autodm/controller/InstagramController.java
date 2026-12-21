@@ -344,8 +344,8 @@ public class InstagramController {
                     .body(response);
 
         } catch (RestClientResponseException ex) {
-            log.warn("Meta OAuth API request failed for user={} status={} body={}",
-                    resolvedEmail, ex.getStatusCode(), ex.getResponseBodyAsString());
+            log.warn("Meta OAuth API request failed for user={} status={}",
+                    resolvedEmail, ex.getStatusCode());
             return callbackError(
                     browserRedirect,
                     HttpStatus.BAD_GATEWAY,
@@ -374,7 +374,7 @@ public class InstagramController {
                         targetFrontendUrl
                 );
             }
-            log.error("Instagram OAuth callback failed for user={}: {}", resolvedEmail, ex.getMessage(), ex);
+            log.error("Instagram OAuth callback failed for user={}: {}", resolvedEmail, ex.getClass().getSimpleName());
             return callbackError(
                     browserRedirect,
                     HttpStatus.INTERNAL_SERVER_ERROR,
@@ -399,7 +399,7 @@ public class InstagramController {
                     targetFrontendUrl
             );
         } catch (RuntimeException ex) {
-            log.error("Unexpected Instagram OAuth error for user={}", resolvedEmail, ex);
+            log.error("Unexpected Instagram OAuth error for user={}: {}", resolvedEmail, ex.getClass().getSimpleName());
             return callbackError(
                     browserRedirect,
                     HttpStatus.INTERNAL_SERVER_ERROR,

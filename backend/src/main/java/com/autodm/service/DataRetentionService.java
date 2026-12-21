@@ -139,6 +139,12 @@ public class DataRetentionService {
                     usageAlertRepository.deleteExpiredAlerts(usageAlertsDays, batchSize));
         }
 
+        if (followGateSessionsDays > 0) {
+            deleteInBatches(() -> jdbcTemplate.update(
+                    "DELETE FROM follow_gate_receipts WHERE created_at < CURRENT_TIMESTAMP - INTERVAL ? DAY LIMIT ?",
+                    Math.max(7, followGateSessionsDays), batchSize));
+        }
+
         int deletedRateLimits = deleteInBatches(() -> jdbcTemplate.update(
                 "DELETE FROM auth_rate_limits WHERE expires_at < CURRENT_TIMESTAMP LIMIT ?",
                 batchSize

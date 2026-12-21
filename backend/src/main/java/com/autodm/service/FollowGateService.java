@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
+import com.autodm.enums.PlanFeatureKey;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +49,7 @@ public class FollowGateService {
     private final EntityManager entityManager;
     private final ObjectMapper objectMapper;
     private final ActivityLogService activityLogService;
+    private final EntitlementService entitlements;
 
     @Autowired
     public FollowGateService(
@@ -58,7 +59,8 @@ public class FollowGateService {
             MessageDeliveryStatusService statusService,
             EntityManager entityManager,
             ObjectMapper objectMapper,
-            ActivityLogService activityLogService
+            ActivityLogService activityLogService,
+            EntitlementService entitlements
     ) {
         this.sessionRepository = sessionRepository;
         this.messagingClient = messagingClient;
@@ -67,43 +69,7 @@ public class FollowGateService {
         this.entityManager = entityManager;
         this.objectMapper = objectMapper;
         this.activityLogService = activityLogService;
-    }
-
-    public FollowGateService(
-            FollowGateSessionRepository sessionRepository,
-            InstagramMessagingClient messagingClient,
-            InstagramAccessTokenService accessTokenService,
-            MessageDeliveryStatusService statusService,
-            EntityManager entityManager,
-            ObjectMapper objectMapper
-    ) {
-        this(
-                sessionRepository,
-                messagingClient,
-                accessTokenService,
-                statusService,
-                entityManager,
-                objectMapper,
-                null
-        );
-    }
-
-    public FollowGateService(
-            FollowGateSessionRepository sessionRepository,
-            InstagramMessagingClient messagingClient,
-            InstagramAccessTokenService accessTokenService,
-            MessageDeliveryStatusService statusService,
-            EntityManager entityManager
-    ) {
-        this(
-                sessionRepository,
-                messagingClient,
-                accessTokenService,
-                statusService,
-                entityManager,
-                JsonMapper.builder().build(),
-                null
-        );
+        this.entitlements = entitlements;
     }
 
     public String generateGateToken() {
@@ -195,6 +161,8 @@ public class FollowGateService {
                 .expiresAt(now.plus(SESSION_TTL))
                 .build();
 
+        // Persist the gate and delivery transition in one transaction.
+        statusService.markAwaitingFollow(deliveryId, gateResponse);
         return sessionRepository.save(session);
     }
 
@@ -227,7 +195,8 @@ public class FollowGateService {
             return "ACCOUNT_MISMATCH";
         }
 
-        return verifyFollowAndRespond(session, postbackEvent.senderId(), nowFallback());
+        return verifyFollowAndRespond(session, postbackEvent.senderId(), postbackEvent.messageId(),
+                postbackEvent.eventTimestamp(), Instant.now());
     }
 
     @Transactional
@@ -259,14 +228,12 @@ public class FollowGateService {
             return "NO_PENDING_SESSION";
         }
 
-        return verifyFollowAndRespond(pending.get(), messageEvent.senderId(), Instant.now());
+        return verifyFollowAndRespond(pending.get(), messageEvent.senderId(), messageEvent.messageId(),
+                messageEvent.eventTimestamp(), Instant.now());
     }
 
-    private Instant nowFallback() {
-        return Instant.now();
-    }
-
-    private String verifyFollowAndRespond(FollowGateSession session, String senderId, Instant now) {
+    private String verifyFollowAndRespond(FollowGateSession session, String senderId, String messageId,
+                                          Long eventTimestamp, Instant now) {
         if (session.getStatus() == FollowGateStatus.UNLOCKED) {
             return "ALREADY_UNLOCKED";
         }
@@ -282,21 +249,53 @@ public class FollowGateService {
             return "MESSAGING_DISABLED";
         }
 
-        String recipientId = senderId != null && !senderId.isBlank()
-                ? senderId
-                : session.getRecipientIgId();
-
-        if (recipientId == null || recipientId.isBlank()) {
-            return "RECIPIENT_MISSING";
+        if (senderId == null || senderId.isBlank() || !senderId.equals(session.getRecipientIgId())) {
+            return "RECIPIENT_MISMATCH";
         }
+        if (session.getUser().isSuspended() || session.getAutomationRule() == null
+                || !session.getAutomationRule().isActive() || !session.getAutomationRule().isFollowGateEnabled()) {
+            return "INACTIVE";
+        }
+        if (messageId == null || messageId.isBlank()) {
+            return "MISSING_MESSAGE_ID";
+        }
+        // A delayed message must not unlock a later session or reopen the messaging window.
+        if (session.getCreatedAt() != null) {
+            if (eventTimestamp == null) {
+                return "MISSING_TIMESTAMP";
+            }
+            long seconds = eventTimestamp > 10_000_000_000L ? eventTimestamp / 1000 : eventTimestamp;
+            if (seconds < session.getCreatedAt().getEpochSecond()
+                    || seconds <= now.minus(Duration.ofHours(24)).getEpochSecond()
+                    || seconds > now.plusSeconds(60).getEpochSecond()) {
+                return "STALE_EVENT";
+            }
+        }
+        Long ownerId = session.getUser().getId();
+        if (!entitlements.hasFeature(ownerId, PlanFeatureKey.FOLLOW_GATE.key()).value().orElse(false)
+                || (session.getTargetDmCardPayload() != null && !session.getTargetDmCardPayload().isBlank()
+                && !entitlements.hasFeature(ownerId, PlanFeatureKey.DM_CARDS.key()).value().orElse(false))) {
+            return "FEATURE_UNAVAILABLE";
+        }
+        if (sessionRepository.claimEvent(session.getIgAccountId(), messageId) == 0) {
+            return "DUPLICATE";
+        }
+        String recipientId = senderId;
 
-        String accessToken = accessTokenService.getAccessToken(
-                session.getUser().getId(),
-                session.getInstagramAccount().getId(),
-                session.getIgAccountId()
-        );
-
-        FollowerCheckStatus followerStatus = messagingClient.checkFollowerStatus(recipientId, accessToken);
+        String accessToken;
+        FollowerCheckStatus followerStatus;
+        try {
+            accessToken = accessTokenService.getAccessToken(ownerId, session.getInstagramAccount().getId(),
+                    session.getIgAccountId());
+            followerStatus = messagingClient.checkFollowerStatus(recipientId, accessToken);
+            if (followerStatus == FollowerCheckStatus.UNKNOWN) {
+                throw new IllegalStateException("FOLLOW_CHECK_UNAVAILABLE");
+            }
+        } catch (RuntimeException ex) {
+            // No outbound DM was attempted. A redelivery can safely repeat this check.
+            sessionRepository.releaseEvent(session.getIgAccountId(), messageId);
+            throw ex;
+        }
         log.info("Follow gate follower re-check sessionId={} recipientId={} followerStatus={}",
                 session.getId(), recipientId, followerStatus);
         session.setCheckAttempts(session.getCheckAttempts() + 1);
@@ -304,13 +303,13 @@ public class FollowGateService {
 
         if (followerStatus == FollowerCheckStatus.FOLLOWING) {
             DmCardPayload targetCard = deserializeDmCard(session.getTargetDmCardPayload());
-            PrivateReplyResponse unlockResponse = messagingClient.sendDirectMessage(
-                    session.getIgAccountId(),
-                    recipientId,
-                    session.getTargetReplyMessage(),
-                    targetCard,
-                    accessToken
-            );
+            // A different inbound mid must not resend a reward after an ambiguous first attempt.
+            String unlockKey = "unlock:" + session.getGateToken();
+            if (sessionRepository.claimEvent(session.getIgAccountId(), unlockKey) == 0) {
+                return "UNLOCK_ALREADY_ATTEMPTED";
+            }
+            PrivateReplyResponse unlockResponse = sendGateMessage(session, messageId, unlockKey,
+                    session.getTargetReplyMessage(), targetCard, accessToken);
 
             session.setStatus(FollowGateStatus.UNLOCKED);
             session.setUnlockedAt(now);
@@ -337,19 +336,32 @@ public class FollowGateService {
                 session.getGateToken(),
                 true
         );
-        messagingClient.sendDirectMessage(
-                session.getIgAccountId(),
-                recipientId,
-                reminderCard.title(),
-                reminderCard,
-                accessToken
-        );
+        sendGateMessage(session, messageId, null, reminderCard.title(), reminderCard, accessToken);
 
         recordSessionActivity(session, ActivityEventType.GATE_BLOCKED, "Follow gate re-check: user not following yet");
 
         log.info("Follow gate re-check still not following for sessionId={} status={}",
                 session.getId(), followerStatus);
         return "STILL_NOT_FOLLOWING";
+    }
+
+    private PrivateReplyResponse sendGateMessage(FollowGateSession session, String messageId, String unlockKey,
+                                                 String text, DmCardPayload card, String accessToken) {
+        try {
+            return messagingClient.sendDirectMessage(session.getIgAccountId(), session.getRecipientIgId(),
+                    text, card, accessToken);
+        } catch (RuntimeException ex) {
+            if ("META_HTTP_429".equals(ex.getMessage())) {
+                if (unlockKey != null) {
+                    sessionRepository.releaseEvent(session.getIgAccountId(), unlockKey);
+                }
+                sessionRepository.releaseEvent(session.getIgAccountId(), messageId);
+            } else {
+                log.error("Follow gate send needs review sessionId={} unlock={} type={}",
+                        session.getId(), unlockKey != null, ex.getClass().getSimpleName());
+            }
+            throw ex;
+        }
     }
 
     private void recordSessionActivity(

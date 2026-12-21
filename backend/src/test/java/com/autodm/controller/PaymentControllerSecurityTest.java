@@ -3,6 +3,7 @@ package com.autodm.controller;
 import com.autodm.config.SecurityConfig;
 import com.autodm.dto.CheckoutRequest;
 import com.autodm.dto.CheckoutResult;
+import com.autodm.dto.PagedResponse;
 import com.autodm.dto.PaymentResponse;
 import com.autodm.enums.BillingInterval;
 import com.autodm.enums.PaymentProvider;
@@ -21,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -139,6 +141,53 @@ class PaymentControllerSecurityTest {
                         .with(csrf())
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void historyRequiresAuthenticationAndIsScopedToPrincipal() throws Exception {
+        mockMvc.perform(get("/api/payments/history")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
+
+        PaymentResponse receiptPayment = new PaymentResponse(
+                11L,
+                "merchant-11",
+                PaymentProvider.PAYU,
+                PaymentStatus.SUCCEEDED,
+                1299L,
+                "INR",
+                "Creator Pro",
+                1299L,
+                "INR",
+                BillingInterval.MONTH,
+                1,
+                Instant.parse("2026-01-01T00:00:00Z"),
+                Instant.parse("2026-01-01T00:00:05Z"),
+                null,
+                java.util.Map.of(),
+                55L,
+                false,
+                "INF-REC-20260101-000011",
+                "creator@example.com",
+                Instant.parse("2026-01-01T00:00:05Z"),
+                Instant.parse("2026-02-01T00:00:05Z")
+        );
+        when(paymentService.getPaymentHistory("creator@example.com", 1, 5))
+                .thenReturn(new PagedResponse<>(List.of(receiptPayment), 1, 5, 6, 2, false, true));
+
+        mockMvc.perform(get("/api/payments/history")
+                        .param("page", "1")
+                        .param("size", "5")
+                        .param("userId", "999")
+                        .with(user("creator@example.com").roles("USER"))
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].receiptNumber").value("INF-REC-20260101-000011"))
+                .andExpect(jsonPath("$.content[0].billedToEmail").value("creator@example.com"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.totalElements").value(6));
+
+        verify(paymentService).getPaymentHistory("creator@example.com", 1, 5);
     }
 
     private PaymentResponse payment(Long id, String merchantId, PaymentStatus status) {

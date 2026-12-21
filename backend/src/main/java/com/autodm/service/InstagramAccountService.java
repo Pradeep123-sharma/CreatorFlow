@@ -6,6 +6,7 @@ import com.autodm.repository.InstagramAccountRepository;
 import com.autodm.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,6 +25,12 @@ public class InstagramAccountService {
     private final InstagramMediaCache mediaCache;
     private final EntitlementService entitlementService;
     private final MonthlyDmUsageService monthlyDmUsageService;
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired(required = false)
+    public void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
 
     public InstagramAccountService(
             InstagramAccountRepository accountRepository,
@@ -86,9 +93,13 @@ public class InstagramAccountService {
             String accessToken,
             Instant expiresAt) {
 
-        var user = userRepository.findByEmail(email)
+        var user = userRepository.findByEmailForUpdate(email)
                 .orElseThrow(() ->
                         new IllegalStateException("User not found"));
+
+        if (user.isDeleted() || user.isSuspended()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account suspended");
+        }
 
         var account = accountRepository
                 .findByIgUserId(igUserId)
@@ -159,6 +170,7 @@ public class InstagramAccountService {
         var accounts = accountRepository
                 .findAllByUserId(user.getId());
 
+        accounts.forEach(account -> prepareAccountForDisconnect(account, true));
         accountRepository.deleteAll(accounts);
         accounts.forEach(account -> {
             ruleCache.evict(account.getId());
@@ -182,9 +194,54 @@ public class InstagramAccountService {
                 .orElseThrow(() ->
                         new IllegalArgumentException("Instagram account not found"));
 
+        boolean isLastAccount = accountRepository.countByUserId(user.getId()) <= 1;
+        prepareAccountForDisconnect(account, isLastAccount);
         accountRepository.delete(account);
         ruleCache.evict(account.getId());
         mediaCache.evictAccount(account.getId());
+    }
+
+    private void prepareAccountForDisconnect(InstagramAccount account, boolean revokeProviderPermissions) {
+        if (account == null) {
+            return;
+        }
+        String accessToken = null;
+        if (account.getEncryptedAccessToken() != null && !account.getEncryptedAccessToken().isBlank()) {
+            try {
+                accessToken = encryptionService.decrypt(account.getEncryptedAccessToken());
+            } catch (RuntimeException ignored) {
+                // Ignore decryption issues during cleanup so disconnect cannot be blocked.
+            }
+        }
+        if (oauthService != null && accessToken != null) {
+            try {
+                oauthService.unsubscribeWebhooks(account.getIgUserId(), accessToken);
+                if (revokeProviderPermissions) {
+                    oauthService.revokePermissions(accessToken);
+                }
+            } catch (RuntimeException ignored) {
+                // Best-effort remote revocation; local disconnect must always succeed.
+            }
+        }
+        account.setEncryptedAccessToken("");
+        account.setTokenRefreshError(null);
+        account.setTokenExpiresAt(null);
+        if (jdbcTemplate != null && account.getId() != null) {
+            jdbcTemplate.update(
+                    """
+                    UPDATE message_deliveries
+                    SET status = 'FAILED',
+                        error_code = 'INSTAGRAM_ACCOUNT_DISCONNECTED'
+                    WHERE instagram_account_id = ?
+                      AND status IN ('PENDING', 'RETRY', 'PROCESSING')
+                    """,
+                    account.getId()
+            );
+            jdbcTemplate.update(
+                    "DELETE FROM follow_gate_sessions WHERE instagram_account_id = ?",
+                    account.getId()
+            );
+        }
     }
 
 

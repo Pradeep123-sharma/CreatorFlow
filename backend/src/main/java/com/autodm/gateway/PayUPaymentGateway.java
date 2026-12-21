@@ -26,7 +26,6 @@ import java.util.regex.Pattern;
 
 public class PayUPaymentGateway implements PaymentGateway {
 
-    private static final String API_VERSION = "19";
     private static final String TEST_CHECKOUT_URL = "https://test.payu.in/_payment";
     private static final String PRODUCTION_CHECKOUT_URL = "https://secure.payu.in/_payment";
     private static final String TEST_VERIFY_URL = "https://test.payu.in/merchant/postservice?form=2";
@@ -87,32 +86,35 @@ public class PayUPaymentGateway implements PaymentGateway {
         requireConfiguration();
         validateCheckout(request);
 
+        String txnid = request.merchantTransactionId().trim();
         String amount = formatAmount(request.amountMinor());
+        String productInfo = request.productInfo().trim();
+        String firstName = request.firstName().trim();
+        String email = request.email().trim();
+        String phone = request.phone().trim();
         String merchantKey = properties.merchantKey();
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("key", merchantKey);
-        fields.put("txnid", request.merchantTransactionId());
+        fields.put("txnid", txnid);
         fields.put("amount", amount);
-        fields.put("productinfo", request.productInfo());
-        fields.put("firstname", request.firstName());
-        fields.put("email", request.email());
-        fields.put("phone", request.phone());
+        fields.put("productinfo", productInfo);
+        fields.put("firstname", firstName);
+        fields.put("email", email);
+        fields.put("phone", phone);
         fields.put("surl", properties.successUrl());
         fields.put("furl", properties.failureUrl());
-        fields.put("api_version", API_VERSION);
         fields.put("hash", PayuHashGenerator.paymentRequestHash(
                 merchantKey,
-                request.merchantTransactionId(),
+                txnid,
                 amount,
-                request.productInfo(),
-                request.firstName(),
-                request.email(),
-                request.phone(),
+                productInfo,
+                firstName,
+                email,
                 properties.merchantSalt()
         ));
 
         return new PaymentGatewayInitiation(
-                request.merchantTransactionId(),
+                txnid,
                 checkoutUrl(),
                 Collections.unmodifiableMap(fields)
         );
@@ -271,11 +273,17 @@ public class PayUPaymentGateway implements PaymentGateway {
             throw new IllegalStateException("PayU verification amount did not match");
         }
 
-        PaymentStatus status = switch (details.path("status").asString().toLowerCase(Locale.ROOT)) {
+        String rawStatus = details.path("status").asString().toLowerCase(Locale.ROOT);
+        String unmappedStatus = details.path("unmappedstatus").asString("").toLowerCase(Locale.ROOT);
+        PaymentStatus status = switch (rawStatus) {
             case "success" -> PaymentStatus.SUCCEEDED;
-            case "failure" -> PaymentStatus.FAILED;
-            case "cancelled", "canceled", "usercancelled" -> PaymentStatus.CANCELLED;
-            case "pending" -> PaymentStatus.PENDING;
+            case "failure", "failed", "dropped", "bounced" -> PaymentStatus.FAILED;
+            case "cancelled", "canceled", "usercancelled", "autocancelled", "expired" -> PaymentStatus.CANCELLED;
+            case "pending" -> switch (unmappedStatus) {
+                case "dropped", "bounced", "failed" -> PaymentStatus.FAILED;
+                case "usercancelled", "cancelled", "canceled", "autocancelled", "expired" -> PaymentStatus.CANCELLED;
+                default -> PaymentStatus.PENDING;
+            };
             default -> throw new IllegalStateException("PayU returned an unrecognized payment status");
         };
         return new VerificationOutcome(status, true);

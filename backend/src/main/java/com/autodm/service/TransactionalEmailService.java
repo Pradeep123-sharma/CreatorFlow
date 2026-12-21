@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -20,6 +21,7 @@ import org.springframework.web.client.RestClientResponseException;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,6 +37,7 @@ public class TransactionalEmailService {
     private final String resendBaseUrl;
     private final RestClient restClient;
     private final JavaMailSender mailSender;
+    private final Environment environment;
 
     @Autowired
     public TransactionalEmailService(
@@ -45,7 +48,8 @@ public class TransactionalEmailService {
             @Value("${app.email.resend.base-url:https://api.resend.com}") String resendBaseUrl,
             @Value("${app.email.connect-timeout-ms:5000}") int connectTimeoutMs,
             @Value("${app.email.read-timeout-ms:10000}") int readTimeoutMs,
-            ObjectProvider<JavaMailSender> mailSenderProvider
+            ObjectProvider<JavaMailSender> mailSenderProvider,
+            ObjectProvider<Environment> environmentProvider
     ) {
         this(
                 enabled,
@@ -54,7 +58,8 @@ public class TransactionalEmailService {
                 resendApiKey,
                 resendBaseUrl,
                 createRestClient(connectTimeoutMs, readTimeoutMs),
-                mailSenderProvider != null ? mailSenderProvider.getIfAvailable() : null
+                mailSenderProvider != null ? mailSenderProvider.getIfAvailable() : null,
+                environmentProvider != null ? environmentProvider.getIfAvailable() : null
         );
     }
 
@@ -67,6 +72,19 @@ public class TransactionalEmailService {
             RestClient restClient,
             JavaMailSender mailSender
     ) {
+        this(enabled, provider, fromAddress, resendApiKey, resendBaseUrl, restClient, mailSender, null);
+    }
+
+    TransactionalEmailService(
+            boolean enabled,
+            String provider,
+            String fromAddress,
+            String resendApiKey,
+            String resendBaseUrl,
+            RestClient restClient,
+            JavaMailSender mailSender,
+            Environment environment
+    ) {
         this.enabled = enabled;
         this.provider = provider == null ? "log" : provider.strip().toLowerCase(Locale.ROOT);
         this.fromAddress = fromAddress == null ? "" : fromAddress.strip();
@@ -76,6 +94,26 @@ public class TransactionalEmailService {
                 : resendBaseUrl.strip());
         this.restClient = restClient;
         this.mailSender = mailSender;
+        this.environment = environment;
+    }
+
+    public boolean isRealDeliveryConfigured() {
+        if (!enabled) {
+            return false;
+        }
+        return switch (provider) {
+            case "resend" -> !resendApiKey.isBlank() && !fromAddress.isBlank();
+            case "smtp" -> mailSender != null && !fromAddress.isBlank();
+            default -> false;
+        };
+    }
+
+    private boolean isProductionProfile() {
+        if (environment == null) {
+            return false;
+        }
+        return Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(profile -> "prod".equalsIgnoreCase(profile));
     }
 
     public boolean send(EmailMessage message) {
@@ -89,9 +127,14 @@ public class TransactionalEmailService {
         }
 
         return switch (provider) {
-            case "log" -> {
-                log.info("[Email:log] template={} to={} subject=\"{}\"",
-                        message.templateName(), message.to(), message.subject());
+            case "log", "mock" -> {
+                if (isProductionProfile()) {
+                    log.error("Non-delivery email provider '{}' is active in production; refusing to report delivery success for template={} to={}",
+                            provider, message.templateName(), message.to());
+                    yield false;
+                }
+                log.info("[Email:{}] template={} to={} subject=\"{}\"",
+                        provider, message.templateName(), message.to(), message.subject());
                 yield true;
             }
             case "resend" -> sendViaResend(message);
@@ -130,12 +173,12 @@ public class TransactionalEmailService {
             log.info("[Email:resend] Sent template={} to={}", message.templateName(), message.to());
             return true;
         } catch (RestClientResponseException ex) {
-            log.warn("[Email:resend] Failed sending template={} to={} status={} body={}",
-                    message.templateName(), message.to(), ex.getStatusCode(), ex.getResponseBodyAsString());
+            log.warn("[Email:resend] Failed sending template={} to={} status={}",
+                    message.templateName(), message.to(), ex.getStatusCode());
             return false;
         } catch (RestClientException ex) {
             log.warn("[Email:resend] Failed sending template={} to={}: {}",
-                    message.templateName(), message.to(), ex.getMessage());
+                    message.templateName(), message.to(), ex.getClass().getSimpleName());
             return false;
         }
     }
@@ -162,7 +205,7 @@ public class TransactionalEmailService {
             return true;
         } catch (MessagingException | RuntimeException ex) {
             log.warn("[Email:smtp] Failed sending template={} to={}: {}",
-                    message.templateName(), message.to(), ex.getMessage());
+                    message.templateName(), message.to(), ex.getClass().getSimpleName());
             return false;
         }
     }

@@ -17,6 +17,11 @@ public class EmailTemplateService {
     public static final String TEMPLATE_MONTHLY_USAGE_ALERT = "monthly-dm-usage-alert";
     public static final String TEMPLATE_EMAIL_VERIFICATION = "email-verification";
     public static final String TEMPLATE_PASSWORD_RESET = "password-reset";
+    public static final String TEMPLATE_EMAIL_CHANGE_VERIFICATION = "email-change-verification";
+    public static final String TEMPLATE_EMAIL_CHANGED_NOTICE = "email-changed-notice";
+    public static final String TEMPLATE_PASSWORD_CHANGED_NOTICE = "password-changed-notice";
+    public static final String TEMPLATE_ACCOUNT_DELETED_NOTICE = "account-deleted-notice";
+    public static final String TEMPLATE_CONTACT_INQUIRY = "contact-inquiry";
 
     private static final DateTimeFormatter EXPIRY_DATE_FORMAT =
             DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a 'IST'", Locale.ENGLISH)
@@ -333,6 +338,240 @@ public class EmailTemplateService {
                 htmlBody,
                 textBody,
                 TEMPLATE_PASSWORD_RESET
+        );
+    }
+
+    public EmailMessage renderEmailChangeVerification(
+            String newEmail,
+            String rawToken,
+            long ttlMinutes,
+            String frontendOrigin
+    ) {
+        String verifyUrl = buildAppLink("/verify-email?mode=email-change&token=" + urlEncode(rawToken), frontendOrigin);
+        String expiryLabel = formatDuration(ttlMinutes);
+        String subject = "Confirm your new Influexa email address";
+        String textBody = """
+                Hi,
+
+                We received a request to change your Influexa account email address to %s.
+
+                Confirm your new email address:
+                %s
+
+                This link expires in %s. If you did not request this change, you can ignore this email and your current email will remain unchanged.
+
+                — Influexa
+                """.formatted(newEmail, verifyUrl, expiryLabel);
+
+        String escapedEmail = HtmlUtils.htmlEscape(newEmail);
+        String escapedExpiry = HtmlUtils.htmlEscape(expiryLabel);
+        String escapedUrl = HtmlUtils.htmlEscape(verifyUrl);
+
+        String htmlBody = """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:24px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b;">
+                  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:28px;">
+                    <p style="margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#047857;">Email Change Verification</p>
+                    <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#09090b;">Confirm your new email address</h1>
+                    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#3f3f46;">
+                      Click below to confirm changing your Influexa login email to <strong>%s</strong>. This link expires in %s.
+                    </p>
+                    <a href="%s" style="display:inline-block;background:#09090b;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:8px;">
+                      Confirm New Email
+                    </a>
+                    <p style="margin:20px 0 0;font-size:12px;color:#71717a;">
+                      If the button does not work, copy and paste this link into your browser:<br />%s
+                    </p>
+                  </div>
+                </body>
+                </html>
+                """.formatted(escapedEmail, escapedExpiry, escapedUrl, escapedUrl);
+
+        return new EmailMessage(
+                newEmail,
+                subject,
+                htmlBody,
+                textBody,
+                TEMPLATE_EMAIL_CHANGE_VERIFICATION
+        );
+    }
+
+    public EmailMessage renderEmailChangedNotice(String oldEmail, String newEmail) {
+        String subject = "Security alert: Your Influexa email address was changed";
+        String textBody = """
+                Hi,
+
+                The email address on your Influexa account was changed from %s to %s.
+                All active sessions have been signed out.
+
+                If you did not authorize this change, contact support immediately.
+
+                — Influexa
+                """.formatted(oldEmail, newEmail);
+
+        String escapedOld = HtmlUtils.htmlEscape(oldEmail);
+        String escapedNew = HtmlUtils.htmlEscape(newEmail);
+
+        String htmlBody = """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:24px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b;">
+                  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:28px;">
+                    <p style="margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#b45309;">Security Notice</p>
+                    <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#09090b;">Your email address was updated</h1>
+                    <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#3f3f46;">
+                      Your Influexa account email was changed from <strong>%s</strong> to <strong>%s</strong>, and all active sessions were signed out.
+                    </p>
+                    <p style="margin:0;font-size:12px;color:#71717a;">
+                      If you did not make this change, contact support immediately.
+                    </p>
+                  </div>
+                </body>
+                </html>
+                """.formatted(escapedOld, escapedNew);
+
+        return new EmailMessage(
+                oldEmail,
+                subject,
+                htmlBody,
+                textBody,
+                TEMPLATE_EMAIL_CHANGED_NOTICE
+        );
+    }
+
+    public EmailMessage renderPasswordChangedNotice(String recipientEmail) {
+        String subject = "Security alert: Your Influexa password was changed";
+        String textBody = """
+                Hi,
+
+                Your Influexa account password was just changed. For your security, all active sessions across your devices have been signed out.
+
+                If you did not make this change, reset your password immediately.
+
+                — Influexa
+                """;
+
+        String htmlBody = """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:24px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b;">
+                  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:28px;">
+                    <p style="margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#b45309;">Security Notice</p>
+                    <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#09090b;">Your password was changed</h1>
+                    <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#3f3f46;">
+                      Your Influexa password was updated and all active sessions were signed out.
+                    </p>
+                    <p style="margin:0;font-size:12px;color:#71717a;">
+                      If you did not perform this action, reset your password immediately.
+                    </p>
+                  </div>
+                </body>
+                </html>
+                """;
+
+        return new EmailMessage(
+                recipientEmail,
+                subject,
+                htmlBody,
+                textBody,
+                TEMPLATE_PASSWORD_CHANGED_NOTICE
+        );
+    }
+
+    public EmailMessage renderAccountDeletedNotice(String recipientEmail) {
+        String subject = "Your Influexa account has been deleted";
+        String textBody = """
+                Hi,
+
+                Your Influexa account has been permanently deleted as requested. All connected Instagram accounts, automation rules, and active sessions have been removed, and any active subscription access has been terminated.
+
+                Billing and payment records required for legal and accounting compliance are retained separately in accordance with our Privacy Policy.
+
+                — Influexa
+                """;
+
+        String htmlBody = """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:24px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b;">
+                  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:28px;">
+                    <p style="margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#991b1b;">Account Deleted</p>
+                    <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#09090b;">Your Influexa account has been deleted</h1>
+                    <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#3f3f46;">
+                      Your account, connected Instagram tokens, automation rules, and active sessions have been permanently removed, and subscription access has been terminated.
+                    </p>
+                    <p style="margin:0;font-size:12px;color:#71717a;">
+                      Required payment and compliance records are retained separately under our Privacy Policy.
+                    </p>
+                  </div>
+                </body>
+                </html>
+                """;
+
+        return new EmailMessage(
+                recipientEmail,
+                subject,
+                htmlBody,
+                textBody,
+                TEMPLATE_ACCOUNT_DELETED_NOTICE
+        );
+    }
+
+    public EmailMessage renderContactInquiry(
+            String recipientEmail,
+            String fullName,
+            String senderEmail,
+            String inquirySubject,
+            String messageBody,
+            String clientIp
+    ) {
+        String safeName = fullName == null || fullName.isBlank() ? "Website Visitor" : fullName.strip();
+        String safeSender = senderEmail == null ? "" : senderEmail.strip();
+        String safeSubject = inquirySubject == null || inquirySubject.isBlank() ? "General Inquiry" : inquirySubject.strip();
+        String safeMessage = messageBody == null ? "" : messageBody.strip();
+        String safeIp = clientIp == null || clientIp.isBlank() ? "unknown" : clientIp.strip();
+
+        String subject = "[Influexa Contact] " + safeSubject + " — " + safeName;
+
+        String textBody = """
+                New contact inquiry from Influexa
+
+                Name: %s
+                Email: %s
+                Subject: %s
+                Source IP: %s
+
+                Message:
+                %s
+                """.formatted(safeName, safeSender, safeSubject, safeIp, safeMessage);
+
+        String escapedName = HtmlUtils.htmlEscape(safeName);
+        String escapedSender = HtmlUtils.htmlEscape(safeSender);
+        String escapedSubject = HtmlUtils.htmlEscape(safeSubject);
+        String escapedIp = HtmlUtils.htmlEscape(safeIp);
+        String escapedMessage = HtmlUtils.htmlEscape(safeMessage).replace("\n", "<br/>");
+
+        String htmlBody = """
+                <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #18181b; background-color: #faf9f6; border: 1px solid #e4e4e7; border-radius: 12px;">
+                  <p style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: #047857; font-weight: 600; margin: 0 0 8px;">Influexa Contact Form</p>
+                  <h2 style="font-size: 20px; margin: 0 0 16px; color: #09090b;">%s</h2>
+                  <table style="width: 100%%; border-collapse: collapse; margin-bottom: 16px; font-size: 14px;">
+                    <tr><td style="padding: 6px 0; color: #52525b; width: 100px;"><strong>From:</strong></td><td style="padding: 6px 0;">%s &lt;%s&gt;</td></tr>
+                    <tr><td style="padding: 6px 0; color: #52525b;"><strong>Source IP:</strong></td><td style="padding: 6px 0;">%s</td></tr>
+                  </table>
+                  <div style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.6; color: #27272a;">
+                    %s
+                  </div>
+                </div>
+                """.formatted(escapedSubject, escapedName, escapedSender, escapedIp, escapedMessage);
+
+        return new EmailMessage(
+                recipientEmail,
+                subject,
+                htmlBody,
+                textBody,
+                TEMPLATE_CONTACT_INQUIRY
         );
     }
 

@@ -167,7 +167,7 @@ public class InstagramOAuthService {
             }
             return Optional.empty();
         } catch (RestClientException ex) {
-            log.debug("Unable to fetch Meta app-scoped user id: {}", ex.getMessage());
+            log.debug("Unable to fetch Meta app-scoped user id: {}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
     }
@@ -222,20 +222,55 @@ public class InstagramOAuthService {
                     .retrieve()
                     .body(String.class);
 
-            log.info("Meta subscribed_apps response for igUserId={} fields={}: {}", igUserId, fields, body);
+            log.info("Meta subscribed_apps response for igUserId={} fields={}", igUserId, fields);
             boolean ok = body != null && body.contains("true");
             return ok
                     ? new WebhookSubscriptionResult(true, null)
                     : new WebhookSubscriptionResult(false, "Meta subscribed_apps returned unexpected response");
         } catch (RestClientResponseException ex) {
-            log.warn("Meta subscribed_apps failed for igUserId={} fields={} status={} body={}",
-                    igUserId, fields, ex.getStatusCode(), ex.getResponseBodyAsString());
+            log.warn("Meta subscribed_apps failed for igUserId={} fields={} status={}",
+                    igUserId, fields, ex.getStatusCode());
             String reason = "Meta HTTP " + ex.getStatusCode().value();
             return new WebhookSubscriptionResult(false, reason);
         } catch (RestClientException ex) {
-            log.warn("Meta subscribed_apps error for igUserId={} fields={}: {}", igUserId, fields, ex.getMessage());
+            log.warn("Meta subscribed_apps error for igUserId={} fields={}: {}", igUserId, fields, ex.getClass().getSimpleName());
             return new WebhookSubscriptionResult(false, "Network error while subscribing webhooks");
         }
+    }
+
+    public void unsubscribeWebhooks(String igUserId, String accessToken) {
+        if (accessToken == null || accessToken.isBlank() || igUserId == null || igUserId.isBlank()) {
+            return;
+        }
+        try {
+            restClient.delete()
+                    .uri(GRAPH_BASE_URL + "/{igUserId}/subscribed_apps", igUserId)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException ex) {
+            log.debug("Best-effort webhook unsubscribe failed for igUserId={}: {}", igUserId, ex.getMessage());
+        }
+    }
+
+    public void revokePermissions(String accessToken) {
+        if (accessToken == null || accessToken.isBlank()) {
+            return;
+        }
+        try {
+            restClient.delete()
+                    .uri(GRAPH_BASE_URL + "/me/permissions")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException ex) {
+            log.debug("Best-effort permission revocation failed: {}", ex.getMessage());
+        }
+    }
+
+    public void revokeAccess(String igUserId, String accessToken) {
+        unsubscribeWebhooks(igUserId, accessToken);
+        revokePermissions(accessToken);
     }
 
     public record WebhookSubscriptionResult(boolean subscribed, String errorMessage) {

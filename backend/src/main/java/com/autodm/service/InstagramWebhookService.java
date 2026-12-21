@@ -74,6 +74,12 @@ public class InstagramWebhookService {
                         ? entry.path("time").asLong()
                         : null;
 
+                JsonNode messaging = entry.path("messaging");
+                if (messaging.isArray()) {
+                    for (JsonNode item : messaging) {
+                        addStoryReply(events, igAccountId, item);
+                    }
+                }
                 JsonNode changes = entry.path("changes");
 
                 if (!changes.isArray()) {
@@ -82,6 +88,10 @@ public class InstagramWebhookService {
 
                 for (JsonNode change : changes) {
 
+                    if ("messages".equals(readText(change, "field"))) {
+                        addStoryReply(events, igAccountId, change.path("value"));
+                        continue;
+                    }
                     if (!"comments".equals(
                             readText(change, "field"))) {
 
@@ -109,7 +119,7 @@ public class InstagramWebhookService {
                     );
 
                     if (igAccountId == null
-                            || commentId == null
+                            || commentId == null || StoryReply.isStory(commentId)
                             || mediaId == null) {
 
                         throw new IllegalArgumentException(
@@ -255,7 +265,8 @@ public class InstagramWebhookService {
                 if (messaging.isArray()) {
                     for (JsonNode item : messaging) {
                         JsonNode messageNode = item.path("message");
-                        if (!messageNode.isObject() || messageNode.path("is_echo").asBoolean(false)) {
+                        if (!messageNode.isObject() || messageNode.path("is_echo").asBoolean(false)
+                                || messageNode.path("reply_to").has("story")) {
                             continue;
                         }
 
@@ -299,7 +310,8 @@ public class InstagramWebhookService {
                         }
                         JsonNode value = change.path("value");
                         JsonNode messageNode = value.path("message");
-                        if (!messageNode.isObject() || messageNode.path("is_echo").asBoolean(false)) {
+                        if (!messageNode.isObject() || messageNode.path("is_echo").asBoolean(false)
+                                || messageNode.path("reply_to").has("story")) {
                             continue;
                         }
                         String senderId = readText(value.path("sender"), "id");
@@ -333,6 +345,32 @@ public class InstagramWebhookService {
         } catch (JacksonException ex) {
             throw new IllegalArgumentException("Invalid webhook JSON", ex);
         }
+    }
+
+    private void addStoryReply(List<InstagramCommentEvent> events, String account, JsonNode item) {
+        JsonNode message = item.path("message");
+        JsonNode story = message.path("reply_to").path("story");
+        if (!story.isObject() || message.path("is_echo").asBoolean(false)
+                || message.path("is_deleted").asBoolean(false) || message.path("is_replay").asBoolean(false)) {
+            return;
+        }
+        String media = readText(story, "id");
+        if (media == null) {
+            media = readText(story, "media_id");
+        }
+        String sender = readText(item.path("sender"), "id");
+        String mid = readText(message, "mid");
+        String text = readText(message, "text");
+        if (account == null || !account.matches("[0-9]{1,100}")
+                || !account.equals(readText(item.path("recipient"), "id"))
+                || sender == null || !sender.matches("[0-9]{1,100}") || sender.equals(account)
+                || media == null || !media.matches("[0-9]{1,100}") || mid == null || text == null
+                || !item.path("timestamp").isIntegralNumber()) {
+            return;
+        }
+        long timestamp = item.path("timestamp").asLong();
+        events.add(new InstagramCommentEvent(account, StoryReply.key(mid), text, sender, null,
+                media, timestamp > 10_000_000_000L ? timestamp / 1000 : timestamp));
     }
 
     private String readText(JsonNode node, String field) {

@@ -316,4 +316,29 @@ class InstagramWebhookServiceTest {
         assertEquals("999888777", messages.get(0).senderId());
         assertEquals("done", messages.get(0).text());
     }
+
+    @Test
+    void routesStoryTextOnceWithStableKeyAndNormalizesMilliseconds() {
+        String item = """
+                {"sender":{"id":"22"},"recipient":{"id":"11"},"timestamp":1800000000123,
+                 "message":{"text":"LINK","mid":"long.mid","reply_to":{"story":{"id":"33"}}}}
+                """;
+        String envelope = "{\"object\":\"instagram\",\"entry\":[{\"id\":\"11\",\"messaging\":[%s]}]}";
+        byte[] payload = toBytes(envelope.formatted(item));
+        var reply = webhookService.parseCommentEvents(payload).getFirst();
+        assertEquals("33", reply.mediaId());
+        assertEquals("22", reply.commenterId());
+        assertEquals(1800000000L, reply.eventTimestamp());
+        assertEquals(StoryReply.key("long.mid"), reply.commentId());
+        assertTrue(webhookService.parseMessageEvents(payload).isEmpty());
+        String changes = """
+                {"object":"instagram","entry":[{"id":"11","changes":[{"field":"messages","value":%s}]}]}
+                """;
+        assertEquals(List.of(reply), webhookService.parseCommentEvents(toBytes(changes.formatted(item))));
+        for (String invalid : List.of(item.replace("11", "99"), item.replace("22", "11"),
+                item.replace("long.mid", ""), item.replace("reply_to", "other"),
+                item.replace("\"mid\":", "\"is_echo\":true,\"mid\":"))) {
+            assertTrue(webhookService.parseCommentEvents(toBytes(envelope.formatted(invalid))).isEmpty());
+        }
+    }
 }

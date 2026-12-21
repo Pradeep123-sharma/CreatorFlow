@@ -158,7 +158,10 @@ public class AutomationRuleSelectionService {
                 () -> ruleRepository.findActiveRulesForAccount(accountId, userId)
         );
 
+        // Existing unrestricted comment rules must never opt owners into replying to DMs.
+        boolean story = StoryReply.isStory(event.getCommentId());
         var eligibleRules = accountRules.stream()
+                .filter(rule -> !story || usesMediaTargeting(rule))
                 .filter(rule -> eligibleRuleIds == null || eligibleRuleIds.contains(rule.getId()))
                 .filter(rule -> allowMediaTargeting || !usesMediaTargeting(rule))
                 .filter(rule -> rule.matchesMediaId(event.getMediaId()))

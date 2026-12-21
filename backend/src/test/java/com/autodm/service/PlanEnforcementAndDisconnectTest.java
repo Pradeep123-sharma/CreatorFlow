@@ -74,7 +74,7 @@ class PlanEnforcementAndDisconnectTest {
         var usageService = mock(MonthlyDmUsageService.class);
 
         User user = User.builder().id(10L).email("creator@example.com").build();
-        when(userRepo.findByEmail("creator@example.com")).thenReturn(Optional.of(user));
+        when(userRepo.findByEmailForUpdate("creator@example.com")).thenReturn(Optional.of(user));
         when(accountRepo.findByIgUserId("ig-new")).thenReturn(Optional.empty());
         when(entitlementService.getNumericLimit(10L, PlanFeatureKey.INSTAGRAM_ACCOUNTS.key()))
                 .thenReturn(EntitlementResult.available(1L));
@@ -104,7 +104,7 @@ class PlanEnforcementAndDisconnectTest {
         var usageService = mock(MonthlyDmUsageService.class);
 
         User user = User.builder().id(10L).email("creator@example.com").build();
-        when(userRepo.findByEmail("creator@example.com")).thenReturn(Optional.of(user));
+        when(userRepo.findByEmailForUpdate("creator@example.com")).thenReturn(Optional.of(user));
         when(accountRepo.findByIgUserId("ig-1")).thenReturn(Optional.empty());
         when(accountRepo.findByIgUserId("ig-2")).thenReturn(Optional.empty());
         when(entitlementService.getNumericLimit(10L, PlanFeatureKey.INSTAGRAM_ACCOUNTS.key()))
@@ -146,7 +146,7 @@ class PlanEnforcementAndDisconnectTest {
         var usageService = mock(MonthlyDmUsageService.class);
 
         User user = User.builder().id(10L).email("creator@example.com").build();
-        when(userRepo.findByEmail("creator@example.com")).thenReturn(Optional.of(user));
+        when(userRepo.findByEmailForUpdate("creator@example.com")).thenReturn(Optional.of(user));
         when(accountRepo.findByIgUserId("ig-1")).thenReturn(Optional.empty());
         when(entitlementService.getNumericLimit(10L, PlanFeatureKey.INSTAGRAM_ACCOUNTS.key()))
                 .thenReturn(EntitlementResult.available(2L));
@@ -480,7 +480,7 @@ class PlanEnforcementAndDisconnectTest {
         var usageService = mock(MonthlyDmUsageService.class);
 
         User user = User.builder().id(10L).email("creator@example.com").build();
-        when(userRepo.findByEmail("creator@example.com")).thenReturn(Optional.of(user));
+        when(userRepo.findByEmailForUpdate("creator@example.com")).thenReturn(Optional.of(user));
         when(accountRepo.findByIgUserId("ig-1")).thenReturn(Optional.empty());
         when(entitlementService.getNumericLimit(10L, PlanFeatureKey.INSTAGRAM_ACCOUNTS.key()))
                 .thenReturn(EntitlementResult.available(0L));

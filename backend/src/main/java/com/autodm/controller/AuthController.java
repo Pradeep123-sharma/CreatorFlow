@@ -62,6 +62,7 @@ public class AuthController {
         }
 
         var user = userRepository.findByEmail(principal.getName())
+                .filter(u -> !u.isDeleted())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 
         String role = user.getRole() != null ? user.getRole().name() : UserRole.USER.name();
@@ -70,7 +71,9 @@ public class AuthController {
                 .body(new UserProfileResponse(
                         user.getId(),
                         user.getEmail(),
+                        user.getFullName(),
                         user.isEmailVerified(),
+                        user.getPendingEmail(),
                         role,
                         user.getCreatedAt()
                 ));
@@ -84,14 +87,9 @@ public class AuthController {
         String origin = resolveSafeFrontendOrigin(httpRequest);
         AuthService.RegisterResult result = authService.register(request, origin);
 
-        String message;
-        if (!result.verificationRequired()) {
-            message = "User registered successfully";
-        } else if (result.emailSent()) {
-            message = "Account created. Please check your email to verify your account.";
-        } else {
-            message = "Account created, but we could not send the verification email yet. Please request a new verification link.";
-        }
+        String message = result.verificationRequired()
+                ? "If registration is available, check your email for a verification link."
+                : "Registration request received. Please sign in.";
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -99,7 +97,7 @@ public class AuthController {
                 .body(Map.of(
                         "message", message,
                         "verificationRequired", result.verificationRequired(),
-                        "emailSent", result.emailSent()
+                        "emailSent", false
                 ));
     }
 

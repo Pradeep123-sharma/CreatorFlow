@@ -227,7 +227,10 @@ public class PrivateReplyExecutionService {
                 ActivityEventType.MATCHED,
                 rule.ruleName() != null ? "Matched rule: " + rule.ruleName() : "Matched automation rule #" + rule.ruleId()
         );
-        if (rule.dmCard() != null) {
+        boolean story = StoryReply.isStory(rule.commentId());
+        if (story) {
+            com.autodm.dto.PrivateReplyRequest.ofUser(rule.commenterId(), rule.replyMessage(), rule.dmCard());
+        } else if (rule.dmCard() != null) {
             messagingClient.preparePrivateReply(rule.commentId(), rule.replyMessage(), rule.dmCard());
         } else {
             messagingClient.preparePrivateReply(rule.commentId(), rule.replyMessage());
@@ -238,7 +241,8 @@ public class PrivateReplyExecutionService {
             return result(eventId, "BLOCKED", "ACCESS_TOKEN_RETRIEVAL_FAILED");
         }
 
-        var finalEligibility = checkFinalEligibility(rule, accessToken);
+        var finalEligibility = story ? eligibilityService.evaluateById(eventId)
+                : checkFinalEligibility(rule, accessToken);
         if (!finalEligibility.eligible()) {
             return result(eventId, "BLOCKED", finalEligibility.reason());
         }
@@ -288,6 +292,11 @@ public class PrivateReplyExecutionService {
             return skipClaimedDelivery(eventId, deliveryId, "MESSAGING_DISABLED");
         }
 
+        if (rule.followGateEnabled() && (followGateService == null
+                || !isFeatureAllowed(rule.userId(), PlanFeatureKey.FOLLOW_GATE))) {
+            return skipClaimedDelivery(eventId, deliveryId, "FOLLOW_GATE_NOT_INCLUDED");
+        }
+
         if (usageQuotaService != null) {
             QuotaReservationOutcome quotaOutcome = usageQuotaService.reserve(
                     rule.userId(),
@@ -304,9 +313,7 @@ public class PrivateReplyExecutionService {
             }
         }
 
-        if (rule.followGateEnabled()
-                && followGateService != null
-                && isFeatureAllowed(rule.userId(), PlanFeatureKey.FOLLOW_GATE)) {
+        if (rule.followGateEnabled()) {
             FollowerCheckStatus followerStatus =
                     messagingClient.checkFollowerStatus(rule.commenterId(), accessToken);
             if (followerStatus != FollowerCheckStatus.FOLLOWING) {
@@ -324,7 +331,11 @@ public class PrivateReplyExecutionService {
 
         PrivateReplyResponse response;
         try {
-            response = allowDmCard
+            if (story) {
+                response = messagingClient.sendDirectMessage(rule.igAccountId(), rule.commenterId(),
+                        rule.replyMessage(), allowDmCard ? rule.dmCard() : null, accessToken);
+            } else {
+                response = allowDmCard
                     ? messagingClient.sendPrivateReply(
                             rule.igAccountId(),
                             rule.commentId(),
@@ -338,6 +349,7 @@ public class PrivateReplyExecutionService {
                             rule.replyMessage(),
                             accessToken
                     );
+            }
         } catch (RuntimeException exception) {
             return handleSendingFailure(eventId, deliveryId, rule, exception);
         }
@@ -383,7 +395,10 @@ public class PrivateReplyExecutionService {
 
         PrivateReplyResponse gateResponse;
         try {
-            gateResponse = messagingClient.sendPrivateReply(
+            gateResponse = StoryReply.isStory(rule.commentId())
+                    ? messagingClient.sendDirectMessage(rule.igAccountId(), rule.commenterId(),
+                            gateCard.title(), gateCard, accessToken)
+                    : messagingClient.sendPrivateReply(
                     rule.igAccountId(),
                     rule.commentId(),
                     gateCard.title(),
@@ -395,35 +410,24 @@ public class PrivateReplyExecutionService {
         }
 
         try {
-            statusService.markAwaitingFollow(deliveryId, gateResponse);
-        } catch (RuntimeException exception) {
-            recordRuleActivity(eventId, rule, ActivityEventType.FAILED, "STATUS_PERSISTENCE_FAILED");
-            return new PrivateReplyExecutionResult(eventId, deliveryId, "UNKNOWN", "STATUS_PERSISTENCE_FAILED");
-        }
-
-        recordRuleActivity(eventId, rule, ActivityEventType.GATE_BLOCKED, "Follow gate prompt sent — awaiting follow");
-
-        try {
-            followGateService.createPendingSession(
-                    eventId,
-                    deliveryId,
-                    rule,
-                    gateToken,
-                    serializeDmCard(rule.dmCard()),
-                    gateResponse
-            );
+            followGateService.createPendingSession(eventId, deliveryId, rule, gateToken,
+                    serializeDmCard(rule.dmCard()), gateResponse);
         } catch (RuntimeException ex) {
-            log.error("Failed to persist follow gate session for deliveryId={} eventId={}: {}",
-                    deliveryId, eventId, ex.getMessage());
+            log.error("Gate persistence failed deliveryId={} eventId={} type={}",
+                    deliveryId, eventId, ex.getClass().getSimpleName());
+            return handleSendingFailure(eventId, deliveryId, rule,
+                    new IllegalStateException("META_DELIVERY_UNKNOWN"));
         }
 
+        recordRuleActivity(eventId, rule, ActivityEventType.GATE_BLOCKED, "Follow gate prompt sent, awaiting follow");
         postPublicCommentReplyIfConfigured(rule, accessToken);
 
         return new PrivateReplyExecutionResult(eventId, deliveryId, "AWAITING_FOLLOW", "FOLLOW_GATE_SENT");
     }
 
     private void postPublicCommentReplyIfConfigured(SelectedAutomationRule rule, String accessToken) {
-        if (!isFeatureAllowed(rule.userId(), PlanFeatureKey.PUBLIC_REPLIES)) {
+        if (StoryReply.isStory(rule.commentId())
+                || !isFeatureAllowed(rule.userId(), PlanFeatureKey.PUBLIC_REPLIES)) {
             return;
         }
         if (rule.publicReplyMessage() != null && !rule.publicReplyMessage().isBlank()) {

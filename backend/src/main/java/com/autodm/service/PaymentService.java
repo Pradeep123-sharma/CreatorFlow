@@ -3,6 +3,7 @@ package com.autodm.service;
 import com.autodm.config.PaymentProperties;
 import com.autodm.dto.CheckoutRequest;
 import com.autodm.dto.CheckoutResult;
+import com.autodm.dto.PagedResponse;
 import com.autodm.dto.PaymentGatewayInitiation;
 import com.autodm.dto.PaymentGatewayRequest;
 import com.autodm.dto.PaymentResponse;
@@ -19,6 +20,8 @@ import com.autodm.gateway.PaymentGateway;
 import com.autodm.gateway.UnsupportedPaymentRequestException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -106,8 +109,25 @@ public class PaymentService {
 
     public Optional<PaymentResponse> getPendingCheckout(String userEmail) {
         return persistenceService.findLatestOpenPayment(userEmail)
-                .flatMap(open -> reconcileOrExpireOpenPayment(userEmail, open))
+                .flatMap(open -> reconcileOrExpireOpenPaymentWithCapability(userEmail, open))
+                .map(resolved -> persistenceService.toResponse(resolved.payment(), resolved.cancellable()));
+    }
+
+    public PagedResponse<PaymentResponse> getPaymentHistory(String userEmail, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        Page<PaymentResponse> result = persistenceService
+                .findPaymentHistory(userEmail, PageRequest.of(safePage, safeSize))
                 .map(persistenceService::toResponse);
+        return new PagedResponse<>(
+                result.getContent(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isFirst(),
+                result.isLast()
+        );
     }
 
     public PaymentResponse cancelPendingCheckout(String userEmail, String merchantTransactionId) {
@@ -167,7 +187,7 @@ public class PaymentService {
                     merchantTransactionId,
                     "payment.cancelled.local"
             );
-            return persistenceService.toResponse(locallyCancelled);
+            return persistenceService.toResponse(locallyCancelled, false);
         }
 
         PaymentTransaction cancelled = persistenceService.cancelPendingPayment(
@@ -179,15 +199,18 @@ public class PaymentService {
     }
 
     private Optional<PaymentTransaction> reconcileOrExpireOpenPayment(String userEmail, PaymentTransaction open) {
+        return reconcileOrExpireOpenPaymentWithCapability(userEmail, open).map(OpenPaymentStatus::payment);
+    }
+
+    private Optional<OpenPaymentStatus> reconcileOrExpireOpenPaymentWithCapability(
+            String userEmail,
+            PaymentTransaction open
+    ) {
         if (open.getStatus() != PaymentStatus.CREATED && open.getStatus() != PaymentStatus.PENDING) {
             return Optional.empty();
         }
 
-        Duration timeout = properties.getReconciliation() != null
-                ? properties.getReconciliation().getPendingTimeout()
-                : Duration.ofMinutes(30);
-        boolean isStale = open.getCreatedAt() != null
-                && open.getCreatedAt().plus(timeout).isBefore(Instant.now());
+        boolean isStale = isPaymentStale(open);
 
         if (open.getProvider() == PaymentProvider.PAYU
                 && (open.getStatus() == PaymentStatus.PENDING || open.getProviderTransactionReference() != null)) {
@@ -196,7 +219,9 @@ public class PaymentService {
                 PayuEnvironment env = resolvePayuEnvironment(open);
                 if (payuGateway.isConfigured(env)) {
                     try {
-                        PaymentStatus verifiedStatus = verifyWithRetry(payuGateway, toGatewayRequest(open), env);
+                        PayUPaymentGateway.VerificationOutcome outcome =
+                                verifyDetailedWithRetry(payuGateway, toGatewayRequest(open), env);
+                        PaymentStatus verifiedStatus = outcome.status();
                         if (verifiedStatus == PaymentStatus.SUCCEEDED
                                 || verifiedStatus == PaymentStatus.FAILED
                                 || verifiedStatus == PaymentStatus.CANCELLED) {
@@ -210,14 +235,23 @@ public class PaymentService {
                             activateSubscriptionSafely(reconciled);
                             return Optional.empty();
                         }
+                        if (!outcome.knownToGateway() && isStale) {
+                            persistenceService.cancelPendingPayment(
+                                    userEmail,
+                                    open.getMerchantTransactionId(),
+                                    "payment.expired.timeout"
+                            );
+                            return Optional.empty();
+                        }
+                        return Optional.of(new OpenPaymentStatus(open, !outcome.knownToGateway()));
                     } catch (IllegalStateException exception) {
                         log.warn("PayU verification unavailable for pending payment {}: {}",
                                 open.getMerchantTransactionId(), exception.getMessage());
                     }
                 }
             }
-            // Never mark uncertain PayU payments as cancelled or expired; keep pending reconciliation.
-            return Optional.of(open);
+            // Verification unavailable: keep pending and disallow unsafe cancellation until verified.
+            return Optional.of(new OpenPaymentStatus(open, false));
         }
 
         if (isStale) {
@@ -228,7 +262,18 @@ public class PaymentService {
             );
             return Optional.empty();
         }
-        return Optional.of(open);
+        return Optional.of(new OpenPaymentStatus(open, true));
+    }
+
+    private boolean isPaymentStale(PaymentTransaction payment) {
+        Duration timeout = properties.getReconciliation() != null
+                ? properties.getReconciliation().getPendingTimeout()
+                : Duration.ofMinutes(30);
+        return payment.getCreatedAt() != null
+                && payment.getCreatedAt().plus(timeout).isBefore(Instant.now());
+    }
+
+    private record OpenPaymentStatus(PaymentTransaction payment, boolean cancellable) {
     }
 
     public PaymentResponse getPaymentStatus(String userEmail, String merchantTransactionId) {
@@ -248,16 +293,17 @@ public class PaymentService {
             if (!payuGateway.isConfigured(env)) {
                 throw unavailable("Configured payment provider is unavailable");
             }
-            PaymentStatus verifiedStatus;
+            PayUPaymentGateway.VerificationOutcome outcome;
             try {
-                verifiedStatus = verifyWithRetry(payuGateway, toGatewayRequest(payment), env);
+                outcome = verifyDetailedWithRetry(payuGateway, toGatewayRequest(payment), env);
             } catch (IllegalStateException exception) {
                 throw unavailable("PayU server-side verification is temporarily unavailable");
             }
+            PaymentStatus verifiedStatus = outcome.status();
             if (verifiedStatus != payment.getStatus()) {
                 if (payment.getStatus() == PaymentStatus.SUCCEEDED) {
                     payment = activateSubscriptionSafely(payment);
-                    return persistenceService.toResponse(payment);
+                    return persistenceService.toResponse(payment, false);
                 }
                 if ((payment.getStatus() == PaymentStatus.CREATED
                         || payment.getStatus() == PaymentStatus.PENDING
@@ -274,14 +320,27 @@ public class PaymentService {
                             verifiedStatus
                     );
                     reconciled = activateSubscriptionSafely(reconciled);
-                    return persistenceService.toResponse(reconciled);
+                    return persistenceService.toResponse(reconciled, false);
                 }
                 throw unavailable("Verified payment state requires reconciliation");
             }
             if (payment.getStatus() == PaymentStatus.SUCCEEDED) {
                 payment = activateSubscriptionSafely(payment);
+                return persistenceService.toResponse(payment, false);
             }
-            return persistenceService.toResponse(payment);
+            if (!outcome.knownToGateway()
+                    && (payment.getStatus() == PaymentStatus.CREATED || payment.getStatus() == PaymentStatus.PENDING)
+                    && isPaymentStale(payment)) {
+                PaymentTransaction expired = persistenceService.cancelPendingPayment(
+                        userEmail,
+                        merchantTransactionId,
+                        "payment.expired.timeout"
+                );
+                return persistenceService.toResponse(expired, false);
+            }
+            boolean cancellable = payment.getStatus() == PaymentStatus.CREATED
+                    || (payment.getStatus() == PaymentStatus.PENDING && !outcome.knownToGateway());
+            return persistenceService.toResponse(payment, cancellable);
         }
         if (gateway != null) {
             PaymentStatus verifiedStatus = gateway.verify(toGatewayRequest(payment));

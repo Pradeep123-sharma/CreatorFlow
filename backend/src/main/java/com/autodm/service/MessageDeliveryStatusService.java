@@ -80,7 +80,7 @@ public class MessageDeliveryStatusService {
         }
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void markAwaitingFollow(
             Long deliveryId,
             PrivateReplyResponse response
@@ -100,7 +100,8 @@ public class MessageDeliveryStatusService {
         verifyUpdated(updated);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    // The follow-gate transaction already holds the delivery lock.
+    @Transactional
     public void markUnlockedSent(
             Long deliveryId,
             PrivateReplyResponse response

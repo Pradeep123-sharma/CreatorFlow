@@ -13,11 +13,15 @@ import com.autodm.enums.PlanFeatureKey;
 import com.autodm.repository.PlanEntitlementRepository;
 import com.autodm.repository.SubscriptionPlanRepository;
 import com.autodm.repository.UserSubscriptionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Currency;
 import java.util.HashMap;
@@ -34,6 +38,7 @@ public class PlanManagementService {
     private final SubscriptionPlanRepository planRepository;
     private final PlanEntitlementRepository entitlementRepository;
     private final UserSubscriptionRepository subscriptionRepository;
+    private final String salesContactUrl;
 
     public PlanManagementService(
             AdminService adminService,
@@ -41,10 +46,33 @@ public class PlanManagementService {
             PlanEntitlementRepository entitlementRepository,
             UserSubscriptionRepository subscriptionRepository
     ) {
+        this(adminService, planRepository, entitlementRepository, subscriptionRepository, "", "");
+    }
+
+    @Autowired
+    public PlanManagementService(
+            AdminService adminService,
+            SubscriptionPlanRepository planRepository,
+            PlanEntitlementRepository entitlementRepository,
+            UserSubscriptionRepository subscriptionRepository,
+            @Value("${app.sales.contact-url:}") String salesContactUrl,
+            @Value("${app.sales.contact-email:}") String salesContactEmail
+    ) {
         this.adminService = adminService;
         this.planRepository = planRepository;
         this.entitlementRepository = entitlementRepository;
         this.subscriptionRepository = subscriptionRepository;
+        this.salesContactUrl = resolveSalesContact(salesContactUrl, salesContactEmail);
+    }
+
+    private static String resolveSalesContact(String contactUrl, String contactEmail) {
+        if (contactUrl != null && !contactUrl.isBlank()) {
+            return contactUrl.trim();
+        }
+        if (contactEmail != null && !contactEmail.isBlank()) {
+            return "mailto:" + contactEmail.trim();
+        }
+        return null;
     }
 
     @Transactional(readOnly = true)
@@ -68,15 +96,24 @@ public class PlanManagementService {
         if (planRepository.existsByName(metadata.name())) {
             throw conflict("A plan with that name already exists");
         }
+        if (metadata.code() != null && planRepository.existsByCode(metadata.code())) {
+            throw conflict("A plan with that code already exists");
+        }
 
         SubscriptionPlan plan = SubscriptionPlan.builder()
+                .code(metadata.code())
                 .name(metadata.name())
                 .description(metadata.description())
                 .priceMinor(metadata.priceMinor())
+                .referencePriceMinor(metadata.referencePriceMinor())
                 .currency(metadata.currency())
                 .billingInterval(metadata.billingInterval())
                 .billingIntervalCount(metadata.billingIntervalCount())
                 .published(false)
+                .active(metadata.active())
+                .enterprise(metadata.enterprise())
+                .badgeText(metadata.badgeText())
+                .enterpriseLimits(metadata.enterpriseLimits())
                 .build();
         SubscriptionPlan saved = planRepository.saveAndFlush(plan);
         adminService.recordSubscriptionPlanAudit(
@@ -101,19 +138,28 @@ public class PlanManagementService {
         }
 
         NormalizedMetadata metadata = validateMetadata(request);
-        if (plan.isDefaultPlan() && metadata.priceMinor() != 0L) {
-            throw conflict("Set another published zero-price plan as default before converting this plan to a paid plan");
+        if (plan.isDefaultPlan() && (metadata.priceMinor() != 0L || metadata.enterprise() || !metadata.active())) {
+            throw conflict("Set another published zero-price plan as default before converting this plan");
         }
         if (planRepository.existsByNameAndIdNot(metadata.name(), planId)) {
             throw conflict("A plan with that name already exists");
         }
+        if (metadata.code() != null && planRepository.existsByCodeAndIdNot(metadata.code(), planId)) {
+            throw conflict("A plan with that code already exists");
+        }
 
+        plan.setCode(metadata.code());
         plan.setName(metadata.name());
         plan.setDescription(metadata.description());
         plan.setPriceMinor(metadata.priceMinor());
+        plan.setReferencePriceMinor(metadata.referencePriceMinor());
         plan.setCurrency(metadata.currency());
         plan.setBillingInterval(metadata.billingInterval());
         plan.setBillingIntervalCount(metadata.billingIntervalCount());
+        plan.setActive(metadata.active());
+        plan.setEnterprise(metadata.enterprise());
+        plan.setBadgeText(metadata.badgeText());
+        plan.setEnterpriseLimits(metadata.enterpriseLimits());
         SubscriptionPlan saved = planRepository.saveAndFlush(plan);
         adminService.recordSubscriptionPlanAudit(
                 adminEmail,
@@ -182,8 +228,8 @@ public class PlanManagementService {
                 .filter(existing -> existing.getId().equals(planId))
                 .orElseGet(() -> findPlanForUpdate(planId));
 
-        if (!target.isPublished()) {
-            throw conflict("Only a published plan can be set as the default plan");
+        if (!target.isPublished() || !target.isActive() || target.isEnterprise()) {
+            throw conflict("Only a published, active non-enterprise plan can be set as the default plan");
         }
         if (target.getPriceMinor() == null || target.getPriceMinor() != 0L) {
             throw conflict("Only a zero-price plan can be set as the default plan");
@@ -212,6 +258,25 @@ public class PlanManagementService {
                 "Set default plan to " + saved.getName()
         );
         return toResponse(saved, entitlements);
+    }
+
+    @Transactional
+    public SubscriptionPlanResponse clearDefaultPlan(Long planId, String adminEmail) {
+        adminService.verifyActiveAdmin(adminEmail);
+        SubscriptionPlan plan = findPlanForUpdate(planId);
+        List<PlanEntitlement> entitlements =
+                entitlementRepository.findAllByPlan_IdOrderByEntitlementKeyAsc(planId);
+        if (plan.isDefaultPlan()) {
+            plan.setDefaultPlan(false);
+            plan = planRepository.saveAndFlush(plan);
+            adminService.recordSubscriptionPlanAudit(
+                    adminEmail,
+                    "CLEAR_DEFAULT_SUBSCRIPTION_PLAN",
+                    planId,
+                    "Cleared default plan status from " + plan.getName()
+            );
+        }
+        return toResponse(plan, entitlements);
     }
 
     @Transactional
@@ -257,9 +322,46 @@ public class PlanManagementService {
         planRepository.delete(plan);
     }
 
+    @Transactional
+    public SubscriptionPlanResponse activate(Long planId, String adminEmail) {
+        adminService.verifyActiveAdmin(adminEmail);
+        SubscriptionPlan plan = findPlanForUpdate(planId);
+        if (!plan.isActive()) {
+            plan.setActive(true);
+            planRepository.saveAndFlush(plan);
+            adminService.recordSubscriptionPlanAudit(
+                    adminEmail,
+                    "ACTIVATE_SUBSCRIPTION_PLAN",
+                    planId,
+                    "Activated plan " + plan.getName()
+            );
+        }
+        return toResponse(plan, entitlementRepository.findAllByPlan_IdOrderByEntitlementKeyAsc(planId));
+    }
+
+    @Transactional
+    public SubscriptionPlanResponse deactivate(Long planId, String adminEmail) {
+        adminService.verifyActiveAdmin(adminEmail);
+        SubscriptionPlan plan = findPlanForUpdate(planId);
+        if (plan.isDefaultPlan()) {
+            throw conflict("Set another published zero-price plan as default before deactivating this plan");
+        }
+        if (plan.isActive()) {
+            plan.setActive(false);
+            planRepository.saveAndFlush(plan);
+            adminService.recordSubscriptionPlanAudit(
+                    adminEmail,
+                    "DEACTIVATE_SUBSCRIPTION_PLAN",
+                    planId,
+                    "Deactivated plan " + plan.getName()
+            );
+        }
+        return toResponse(plan, entitlementRepository.findAllByPlan_IdOrderByEntitlementKeyAsc(planId));
+    }
+
     @Transactional(readOnly = true)
     public List<SubscriptionPlanResponse> listPublishedPlans() {
-        return mapPlans(planRepository.findAllByPublishedTrueOrderByPriceMinorAscIdAsc());
+        return mapPlans(planRepository.findAllByPublishedTrueAndActiveTrueOrderByPriceMinorAscIdAsc());
     }
 
     private List<SubscriptionPlanResponse> mapPlans(List<SubscriptionPlan> plans) {
@@ -304,12 +406,18 @@ public class PlanManagementService {
 
     private void validatePublishable(SubscriptionPlan plan, List<PlanEntitlement> entitlements) {
         validateMetadata(new PlanMetadataRequest(
+                plan.getCode(),
                 plan.getName(),
                 plan.getDescription(),
                 plan.getPriceMinor(),
+                plan.getReferencePriceMinor(),
                 plan.getCurrency(),
                 plan.getBillingInterval(),
-                plan.getBillingIntervalCount()
+                plan.getBillingIntervalCount(),
+                plan.isActive(),
+                plan.isEnterprise(),
+                plan.getBadgeText(),
+                plan.getEnterpriseLimits()
         ));
 
         Map<String, PlanEntitlement> byKey = new HashMap<>();
@@ -372,15 +480,40 @@ public class PlanManagementService {
         } catch (IllegalArgumentException ex) {
             throw badRequest("Currency must be a recognized uppercase ISO currency code");
         }
+        String normalizedCode = request.code() == null || request.code().isBlank()
+                ? null
+                : request.code().trim().toUpperCase();
+        if (normalizedCode != null && (normalizedCode.length() > 50 || !normalizedCode.matches("^[A-Z0-9_]+$"))) {
+            throw badRequest("Plan code must use uppercase letters, numbers, or underscores");
+        }
+        if (request.referencePriceMinor() != null && request.referencePriceMinor() < 0) {
+            throw badRequest("Reference price must be non-negative");
+        }
+        if (request.badgeText() != null && request.badgeText().trim().length() > 50) {
+            throw badRequest("Badge text must be at most 50 characters");
+        }
+        if (request.enterpriseLimits() != null && request.enterpriseLimits().length() > 2000) {
+            throw badRequest("Enterprise limits must be at most 2000 characters");
+        }
         return new NormalizedMetadata(
+                normalizedCode,
                 request.name().trim(),
                 request.description() == null || request.description().isBlank()
                         ? null
                         : request.description().trim(),
                 request.priceMinor(),
+                request.referencePriceMinor(),
                 request.currency(),
                 request.billingInterval(),
-                request.billingIntervalCount()
+                request.billingIntervalCount(),
+                request.active() == null || request.active(),
+                Boolean.TRUE.equals(request.enterprise()),
+                request.badgeText() == null || request.badgeText().isBlank()
+                        ? null
+                        : request.badgeText().trim(),
+                request.enterpriseLimits() == null || request.enterpriseLimits().isBlank()
+                        ? null
+                        : request.enterpriseLimits().trim()
         );
     }
 
@@ -406,13 +539,21 @@ public class PlanManagementService {
     ) {
         return new SubscriptionPlanResponse(
                 plan.getId(),
+                plan.getCode(),
                 plan.getName(),
                 plan.getDescription(),
                 plan.getPriceMinor(),
+                plan.getReferencePriceMinor(),
+                calculateEffectiveMonthlyPriceMinor(plan),
                 plan.getCurrency(),
                 plan.getBillingInterval(),
                 plan.getBillingIntervalCount(),
                 plan.isPublished(),
+                plan.isActive(),
+                plan.isEnterprise(),
+                plan.getBadgeText(),
+                plan.getEnterpriseLimits(),
+                plan.isEnterprise() ? salesContactUrl : null,
                 plan.isDefaultPlan(),
                 entitlements.stream()
                         .map(entitlement -> new PlanEntitlementResponse(
@@ -425,6 +566,23 @@ public class PlanManagementService {
         );
     }
 
+    private Long calculateEffectiveMonthlyPriceMinor(SubscriptionPlan plan) {
+        if (plan.isEnterprise() || plan.getPriceMinor() == null || plan.getBillingIntervalCount() <= 0) {
+            return null;
+        }
+        int months = switch (plan.getBillingInterval()) {
+            case MONTH -> plan.getBillingIntervalCount();
+            case YEAR -> plan.getBillingIntervalCount() * 12;
+            default -> 0;
+        };
+        if (months <= 0) {
+            return null;
+        }
+        return BigDecimal.valueOf(plan.getPriceMinor())
+                .divide(BigDecimal.valueOf(months), 0, RoundingMode.HALF_UP)
+                .longValue();
+    }
+
     private ResponseStatusException badRequest(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
@@ -434,12 +592,18 @@ public class PlanManagementService {
     }
 
     private record NormalizedMetadata(
+            String code,
             String name,
             String description,
             Long priceMinor,
+            Long referencePriceMinor,
             String currency,
             BillingInterval billingInterval,
-            int billingIntervalCount
+            int billingIntervalCount,
+            boolean active,
+            boolean enterprise,
+            String badgeText,
+            String enterpriseLimits
     ) {
     }
 }

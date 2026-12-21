@@ -191,61 +191,74 @@ public class AuthService {
 
         String passwordHash = passwordEncoder.encode(request.password());
 
-        IssuedToken issued = inTransaction(() -> {
-            if (userRepository.existsByEmail(email)) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Email already registered"
-                );
+        IssuedToken issued;
+        try {
+            issued = inTransaction(() -> registerIfNew(email, passwordHash));
+        } catch (DataIntegrityViolationException ex) {
+            // A concurrent registration may have won the unique email constraint.
+            if (!userRepository.existsByEmail(email)) {
+                throw ex;
             }
+            issued = null;
+        }
+        if (issued != null) {
+            EmailMessage message = emailTemplateService.renderEmailVerification(
+                    issued.email(), issued.rawToken(), emailVerificationTtlMinutes, frontendOrigin);
+            dispatchAuthEmail(message);
+        }
+        return new RegisterResult(requireEmailVerification, issued != null);
+    }
 
-            Instant now = clock.instant();
-            User user = new User();
-            user.setEmail(email);
-            user.setPasswordHash(passwordHash);
-            user.setEmailVerified(!requireEmailVerification);
-            user.setEmailVerifiedAt(requireEmailVerification ? null : now);
+    private IssuedToken registerIfNew(String email, String passwordHash) {
+        if (userRepository.existsByEmail(email)) {
+            return null;
+        }
+        Instant now = clock.instant();
+        User user = new User();
+        user.setEmail(email);
+        user.setPasswordHash(passwordHash);
+        user.setEmailVerified(!requireEmailVerification);
+        user.setEmailVerifiedAt(requireEmailVerification ? null : now);
 
-            try {
-                user = userRepository.saveAndFlush(user);
-            } catch (DataIntegrityViolationException ex) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Unable to register user"
-                );
+        user = userRepository.saveAndFlush(user);
+
+        if (!requireEmailVerification) {
+            if (subscriptionService != null) {
+                subscriptionService.ensureDefaultFreeSubscriptionIfEligible(user.getId());
             }
-
-            if (!requireEmailVerification) {
-                if (subscriptionService != null) {
-                    subscriptionService.ensureDefaultFreeSubscriptionIfEligible(user.getId());
-                }
-                return null;
-            }
-
-            String rawToken = createAndStoreToken(
-                    user,
-                    AuthActionTokenType.EMAIL_VERIFICATION,
-                    Duration.ofMinutes(emailVerificationTtlMinutes),
-                    now
-            );
-            return new IssuedToken(user.getEmail(), rawToken);
-        });
-
-        if (issued == null) {
-            return new RegisterResult(false, false);
+            return null;
         }
 
-        EmailMessage message = emailTemplateService.renderEmailVerification(
-                issued.email(),
-                issued.rawToken(),
-                emailVerificationTtlMinutes,
-                frontendOrigin
+        String rawToken = createAndStoreToken(
+                user,
+                AuthActionTokenType.EMAIL_VERIFICATION,
+                Duration.ofMinutes(emailVerificationTtlMinutes),
+                now
         );
-        boolean sent = transactionalEmailService.send(message);
-        if (!sent) {
-            log.warn("Failed to deliver verification email during registration for {}", issued.email());
+        return new IssuedToken(user.getEmail(), rawToken);
+    }
+
+    // Keep provider latency out of public auth responses. Direct callers can use synchronous delivery.
+    private java.util.concurrent.Executor emailExecutor = Runnable::run;
+
+    @Autowired
+    void setEmailExecutor(@org.springframework.beans.factory.annotation.Qualifier("applicationTaskExecutor")
+                          java.util.concurrent.Executor executor) {
+        this.emailExecutor = executor;
+    }
+
+    private boolean dispatchAuthEmail(EmailMessage message) {
+        try {
+            emailExecutor.execute(() -> {
+                if (!transactionalEmailService.send(message)) {
+                    log.warn("Auth email delivery failed for template {}", message.templateName());
+                }
+            });
+            return true;
+        } catch (java.util.concurrent.RejectedExecutionException ex) {
+            log.warn("Auth email queue unavailable");
+            return false;
         }
-        return new RegisterResult(true, sent);
     }
 
     @Transactional
@@ -338,7 +351,7 @@ public class AuthService {
                 emailVerificationTtlMinutes,
                 frontendOrigin
         );
-        return transactionalEmailService.send(message);
+        return dispatchAuthEmail(message);
     }
 
     public boolean requestPasswordReset(String rawEmail, String frontendOrigin) {
@@ -378,7 +391,7 @@ public class AuthService {
                 passwordResetTtlMinutes,
                 frontendOrigin
         );
-        return transactionalEmailService.send(message);
+        return dispatchAuthEmail(message);
     }
 
     @Transactional
@@ -412,6 +425,7 @@ public class AuthService {
 
         User user = token.getUser();
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.revokeSessions();
         if (!user.isEmailVerified()) {
             user.setEmailVerified(true);
             user.setEmailVerifiedAt(now);

@@ -150,7 +150,7 @@ public class InstagramMessagingClient {
             return FollowerCheckStatus.UNKNOWN;
         } catch (RestClientException ex) {
             log.warn("Meta follower check failed for targetIgUserId={}: {}",
-                    targetIgUserId, ex.getMessage());
+                    targetIgUserId, ex.getClass().getSimpleName());
             return FollowerCheckStatus.UNKNOWN;
         }
     }
@@ -244,8 +244,8 @@ public class InstagramMessagingClient {
             }
             return response.getBody();
         } catch (RestClientResponseException exception) {
-            log.warn("Meta public comment reply rejected for commentId={} status={} body={}",
-                    commentId, exception.getStatusCode().value(), exception.getResponseBodyAsString());
+            log.warn("Meta public comment reply rejected for commentId={} status={}",
+                    commentId, exception.getStatusCode().value());
             throw new IllegalStateException("COMMENT_REPLY_HTTP_" + exception.getStatusCode().value());
         } catch (RestClientException exception) {
             throw new IllegalStateException("META_COMMENT_REPLY_FAILED");

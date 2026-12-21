@@ -26,6 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -62,17 +63,15 @@ class PayuCallbackControllerSecurityTest {
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .param("txnid", "txn-1")
                         .param("status", "success"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.merchantTransactionId").value("txn-1"))
-                .andExpect(jsonPath("$.status").value("SUCCEEDED"))
-                .andExpect(jsonPath("$.verified").value(true));
+                .andExpect(status().isSeeOther())
+                .andExpect(header().string("Location", "/plans?txnid=txn-1"));
 
         mockMvc.perform(post("/api/payments/payu/callback/failure")
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .param("txnid", "txn-1")
                         .param("status", "failure"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("FAILED"));
+                .andExpect(status().isSeeOther())
+                .andExpect(header().string("Location", "/plans?txnid=txn-1"));
 
         mockMvc.perform(post("/api/payments/payu/webhook")
                         .contentType(MediaType.APPLICATION_JSON)

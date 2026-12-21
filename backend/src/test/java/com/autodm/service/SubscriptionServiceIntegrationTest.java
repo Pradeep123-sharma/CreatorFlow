@@ -205,4 +205,22 @@ class SubscriptionServiceIntegrationTest {
             return Clock.fixed(NOW, ZoneOffset.UTC);
         }
     }
+
+    @Test
+    void scheduledWorkerExpiresDuePlanWhileWebInstanceLeavesItAlone() {
+        var subscription = subscriptionRepository.saveAndFlush(UserSubscription.builder()
+                .user(userRepository.findById(userId).orElseThrow())
+                .plan(planRepository.findById(planId).orElseThrow())
+                .priceMinor(1299L).currency("EUR").billingInterval(BillingInterval.MONTH)
+                .billingIntervalCount(1).status(SubscriptionStatus.ACTIVE)
+                .startsAt(NOW.minusSeconds(60)).expiresAt(NOW).build());
+        var job = new SubscriptionExpiryJob(subscriptionService);
+        org.springframework.test.util.ReflectionTestUtils.setField(job, "role", "web");
+        job.expireDueSubscriptions();
+        assertEquals(SubscriptionStatus.ACTIVE, subscriptionRepository.findById(subscription.getId()).orElseThrow().getStatus());
+        org.springframework.test.util.ReflectionTestUtils.setField(job, "role", "worker");
+        job.expireDueSubscriptions();
+        job.expireDueSubscriptions();
+        assertEquals(SubscriptionStatus.EXPIRED, subscriptionRepository.findById(subscription.getId()).orElseThrow().getStatus());
+    }
 }

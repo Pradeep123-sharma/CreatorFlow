@@ -195,6 +195,7 @@ public class AdminService {
         }
 
         target.setRole(newRole);
+        target.revokeSessions();
         userRepository.save(target);
 
         recordAudit(
@@ -233,6 +234,7 @@ public class AdminService {
         Instant now = clock.instant();
         String trimmedReason = (reason == null || reason.isBlank()) ? null : reason.strip();
         target.setSuspended(suspended);
+        target.revokeSessions();
         target.setSuspendedAt(suspended ? now : null);
         target.setSuspendedReason(suspended ? trimmedReason : null);
         userRepository.save(target);

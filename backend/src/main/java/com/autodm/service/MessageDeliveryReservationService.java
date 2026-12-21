@@ -81,10 +81,9 @@ public class MessageDeliveryReservationService {
                 "INVALID_INSTAGRAM_ACCOUNT_ID"
         );
 
-        validateInstagramId(
-                commentId,
-                "INVALID_COMMENT_ID"
-        );
+        if (!StoryReply.isStory(commentId)) {
+            validateInstagramId(commentId, "INVALID_COMMENT_ID");
+        }
 
         if (expectedReplyMessage == null ||
                 expectedReplyMessage.isBlank()) {

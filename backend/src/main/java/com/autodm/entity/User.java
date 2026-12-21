@@ -5,6 +5,7 @@ import lombok.*;
 import java.time.Instant;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 @Getter
 @Setter
@@ -20,14 +21,27 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Column(name = "full_name", length = 120)
+    private String fullName;
+
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
+
+    @Column(name = "session_version", nullable = false)
+    private long sessionVersion;
+
+    public void revokeSessions() {
+        sessionVersion++;
+    }
 
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified;
 
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
+
+    @Column(name = "pending_email")
+    private String pendingEmail;
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
@@ -42,6 +56,17 @@ public class User {
 
     @Column(name = "suspended_reason", length = 255)
     private String suspendedReason;
+
+    @Column(name = "deleted", nullable = false)
+    private boolean deleted;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "deletion_status", nullable = false, length = 20)
+    private AccountDeletionStatus deletionStatus = AccountDeletionStatus.NONE;
 
     @Column(name = "created_at", nullable = false,
             insertable = false, updatable = false)

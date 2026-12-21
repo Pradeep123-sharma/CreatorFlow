@@ -125,7 +125,7 @@ public class PrivateReplyEligibilityService {
         }
 
         if (!eventTime.isAfter(
-                now.minus(PRIVATE_REPLY_WINDOW)
+                now.minus(StoryReply.isStory(event.getCommentId()) ? Duration.ofHours(24) : PRIVATE_REPLY_WINDOW)
         )) {
 
             return reject("PRIVATE_REPLY_WINDOW_EXPIRED");

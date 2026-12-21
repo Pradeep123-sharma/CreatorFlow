@@ -2,6 +2,7 @@ package com.autodm.controller;
 
 import com.autodm.dto.CheckoutRequest;
 import com.autodm.dto.CheckoutResult;
+import com.autodm.dto.PagedResponse;
 import com.autodm.dto.PaymentResponse;
 import com.autodm.service.PaymentService;
 import jakarta.validation.Valid;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
@@ -46,6 +48,17 @@ public class PaymentController {
                 .orElseGet(() -> ResponseEntity.noContent()
                         .cacheControl(CacheControl.noStore())
                         .build());
+    }
+
+    @GetMapping("/history")
+    public ResponseEntity<PagedResponse<PaymentResponse>> getPaymentHistory(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            Principal principal
+    ) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(paymentService.getPaymentHistory(principal.getName(), page, size));
     }
 
     @PostMapping("/{merchantTransactionId}/cancel")

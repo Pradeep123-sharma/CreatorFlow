@@ -15,10 +15,15 @@ import java.time.Instant;
                 @UniqueConstraint(
                         name = "uq_subscription_plans_name",
                         columnNames = "name"
+                ),
+                @UniqueConstraint(
+                        name = "uq_subscription_plans_code",
+                        columnNames = "code"
                 )
         },
         indexes = {
-                @Index(name = "idx_subscription_plans_published", columnList = "is_published")
+                @Index(name = "idx_subscription_plans_published", columnList = "is_published"),
+                @Index(name = "idx_subscription_plans_published_active", columnList = "is_published, is_active")
         }
 )
 @Getter
@@ -32,6 +37,9 @@ public class SubscriptionPlan {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "code", length = 50)
+    private String code;
+
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
@@ -40,6 +48,9 @@ public class SubscriptionPlan {
 
     @Column(name = "price_minor", nullable = false)
     private Long priceMinor;
+
+    @Column(name = "reference_price_minor")
+    private Long referencePriceMinor;
 
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "currency", nullable = false, length = 3)
@@ -55,6 +66,20 @@ public class SubscriptionPlan {
 
     @Column(name = "is_published", nullable = false)
     private boolean published;
+
+    @Builder.Default
+    @Column(name = "is_active", nullable = false)
+    private boolean active = true;
+
+    @Builder.Default
+    @Column(name = "is_enterprise", nullable = false)
+    private boolean enterprise = false;
+
+    @Column(name = "badge_text", length = 50)
+    private String badgeText;
+
+    @Column(name = "enterprise_limits", columnDefinition = "TEXT")
+    private String enterpriseLimits;
 
     @Column(name = "is_default", nullable = false)
     private boolean defaultPlan;

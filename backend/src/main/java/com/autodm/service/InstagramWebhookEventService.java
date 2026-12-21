@@ -119,7 +119,8 @@ public class InstagramWebhookEventService {
                             event.commenterUsername(),
                             event.commentText(),
                             ActivityEventType.COMMENT_RECEIVED,
-                            "Comment received on media " + event.mediaId()
+                            (StoryReply.isStory(event.commentId()) ? "Story reply on media " : "Comment received on media ")
+                                    + event.mediaId()
                     );
                 }
             }

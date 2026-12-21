@@ -26,6 +26,10 @@ import java.time.Instant;
                 @UniqueConstraint(
                         name = "uq_payment_transactions_provider_reference",
                         columnNames = {"provider", "provider_transaction_reference"}
+                ),
+                @UniqueConstraint(
+                        name = "uq_payment_transactions_receipt_number",
+                        columnNames = "receipt_number"
                 )
         },
         indexes = {
@@ -127,4 +131,11 @@ public class PaymentTransaction {
     @Column(name = "completed_at")
     @Setter
     private Instant completedAt;
+
+    @Column(name = "receipt_number", length = 64)
+    @Setter
+    private String receiptNumber;
+
+    @Column(name = "billing_email_snapshot", length = 255)
+    private String billingEmailSnapshot;
 }

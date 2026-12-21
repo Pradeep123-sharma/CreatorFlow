@@ -85,12 +85,36 @@ public class AdminPlanController {
         return ok(planManagementService.unpublish(planId, principal.getName()));
     }
 
+    @PostMapping("/{planId}/activate")
+    public ResponseEntity<SubscriptionPlanResponse> activate(
+            @PathVariable Long planId,
+            Principal principal
+    ) {
+        return ok(planManagementService.activate(planId, principal.getName()));
+    }
+
+    @PostMapping("/{planId}/deactivate")
+    public ResponseEntity<SubscriptionPlanResponse> deactivate(
+            @PathVariable Long planId,
+            Principal principal
+    ) {
+        return ok(planManagementService.deactivate(planId, principal.getName()));
+    }
+
     @PostMapping("/{planId}/default")
     public ResponseEntity<SubscriptionPlanResponse> setDefaultPlan(
             @PathVariable Long planId,
             Principal principal
     ) {
         return ok(planManagementService.setDefaultPlan(planId, principal.getName()));
+    }
+
+    @DeleteMapping("/{planId}/default")
+    public ResponseEntity<SubscriptionPlanResponse> clearDefaultPlan(
+            @PathVariable Long planId,
+            Principal principal
+    ) {
+        return ok(planManagementService.clearDefaultPlan(planId, principal.getName()));
     }
 
     @DeleteMapping("/{planId}")

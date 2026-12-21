@@ -67,7 +67,7 @@ class AuthControllerSecurityUnitTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.verificationRequired").value(true))
-                .andExpect(jsonPath("$.emailSent").value(true));
+                .andExpect(jsonPath("$.emailSent").value(false));
 
         verify(authService).register(any(), eq("https://demo.ngrok-free.dev"));
     }
@@ -117,6 +117,21 @@ class AuthControllerSecurityUnitTest {
                 .andExpect(jsonPath("$.message").value("Password reset successfully. You can now log in."));
 
         verify(authService).resetPassword("reset_123", "NewStrongPassword123!");
+    }
+
+    @Test
+    void wrongPasswordDoesNotDiscloseAccountStatus() throws Exception {
+        for (boolean locked : new boolean[]{true, false}) {
+            when(userDetailsService.loadUserByUsername("creator@example.com"))
+                    .thenReturn(User.withUsername("creator@example.com").roles("USER")
+                            .password(passwordEncoder.encode("StrongPassword123!"))
+                            .accountLocked(locked).disabled(!locked).build());
+            mockMvc.perform(post("/login").with(csrf()).accept(MediaType.APPLICATION_JSON)
+                            .param("username", "creator@example.com").param("password", "wrong"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.message").value("Invalid email or password"))
+                    .andExpect(jsonPath("$.code").doesNotExist());
+        }
     }
 
     @Test

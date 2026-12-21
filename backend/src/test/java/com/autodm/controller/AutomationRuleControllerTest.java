@@ -968,4 +968,123 @@ class AutomationRuleControllerTest {
                 .andExpect(jsonPath("$.message")
                         .value("DM card button URL is invalid"));
     }
+
+    @Test
+    void playbookTemplatesRespectEntitlementsAndCreateRulesWhenAllowed() throws Exception {
+        String linkPlaybookJson = """
+                {
+                    "instagramAccountId": %d,
+                    "name": "Send Links in DMs (LINK)",
+                    "keyword": "LINK",
+                    "matchType": "CONTAINS",
+                    "keywords": [
+                        {"keyword": "LINK", "matchType": "CONTAINS"}
+                    ],
+                    "replyMessage": "Hey! Here is the link you asked for.",
+                    "replyVariants": [
+                        {"replyMessage": "Hey! Here is the link you asked for.", "weight": 1, "position": 0, "active": true}
+                    ],
+                    "publicReplies": [
+                        {"replyMessage": "Sent! Check your DMs", "position": 0, "active": true}
+                    ],
+                    "dmCard": {
+                        "templateType": "GENERIC",
+                        "title": "Your Requested Link",
+                        "subtitle": "Tap below to open your link",
+                        "active": true,
+                        "buttons": [
+                            {"buttonType": "WEB_URL", "title": "Open Link", "url": "https://example.com/gear", "position": 0}
+                        ]
+                    },
+                    "active": true,
+                    "priority": 1
+                }
+                """.formatted(accountIdA);
+
+        mockMvc.perform(
+                        post(BASE_URL)
+                                .with(user(emailA))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(linkPlaybookJson)
+                )
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.keyword").value("LINK"))
+                .andExpect(jsonPath("$.publicReplies.length()").value(1))
+                .andExpect(jsonPath("$.dmCard.buttons[0].url").value("https://example.com/gear"));
+
+        String pricePlaybookJson = """
+                {
+                    "instagramAccountId": %d,
+                    "name": "Answer Keyword Questions (PRICE)",
+                    "keyword": "PRICE",
+                    "matchType": "CONTAINS",
+                    "keywords": [
+                        {"keyword": "PRICE", "matchType": "CONTAINS"}
+                    ],
+                    "replyMessage": "Thanks for reaching out! Here are our current packages.",
+                    "replyVariants": [
+                        {"replyMessage": "Thanks for reaching out! Here are our current packages.", "weight": 1, "position": 0, "active": true}
+                    ],
+                    "publicReplies": [
+                        {"replyMessage": "Just sent you the details in DMs", "position": 0, "active": true}
+                    ],
+                    "active": true,
+                    "priority": 2
+                }
+                """.formatted(accountIdA);
+
+        mockMvc.perform(
+                        post(BASE_URL)
+                                .with(user(emailA))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(pricePlaybookJson)
+                )
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.keyword").value("PRICE"))
+                .andExpect(jsonPath("$.replyMessage").value("Thanks for reaching out! Here are our current packages."));
+
+        // User without an active subscription must be blocked by entitlement checks (403 Forbidden)
+        String emailNoPlan = "no-plan-" + UUID.randomUUID() + "@example.com";
+        User noPlanUser = User.builder()
+                .email(emailNoPlan)
+                .passwordHash("dummy-test-password-hash")
+                .build();
+        userRepository.saveAndFlush(noPlanUser);
+        String noPlanIgUserId = "ig-" + UUID.randomUUID();
+        accountService.saveAccount(
+                emailNoPlan,
+                noPlanIgUserId,
+                "no_plan_creator",
+                "dummy-test-access-token",
+                null
+        );
+        accountRepository.flush();
+        Long noPlanAccountId = accountRepository.findByIgUserId(noPlanIgUserId).orElseThrow().getId();
+
+        String noPlanPlaybookJson = """
+                {
+                    "instagramAccountId": %d,
+                    "name": "Share a Resource (GUIDE)",
+                    "keyword": "GUIDE",
+                    "matchType": "CONTAINS",
+                    "keywords": [
+                        {"keyword": "GUIDE", "matchType": "CONTAINS"}
+                    ],
+                    "replyMessage": "Here is your guide.",
+                    "active": true,
+                    "priority": 1
+                }
+                """.formatted(noPlanAccountId);
+
+        mockMvc.perform(
+                        post(BASE_URL)
+                                .with(user(emailNoPlan))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(noPlanPlaybookJson)
+                )
+                .andExpect(status().isForbidden());
+    }
 }

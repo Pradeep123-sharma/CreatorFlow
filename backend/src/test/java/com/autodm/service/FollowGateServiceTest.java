@@ -41,23 +41,27 @@ class FollowGateServiceTest {
     private EntityManager entityManager;
     private FollowGateService service;
     private JsonMapper objectMapper;
+    private EntitlementService entitlements;
 
     @BeforeEach
     void setUp() {
         sessionRepository = mock(FollowGateSessionRepository.class);
+        when(sessionRepository.claimEvent(eq(IG_ACCOUNT_ID), anyString())).thenReturn(1);
         messagingClient = mock(InstagramMessagingClient.class);
         accessTokenService = mock(InstagramAccessTokenService.class);
         statusService = mock(MessageDeliveryStatusService.class);
         entityManager = mock(EntityManager.class);
         objectMapper = JsonMapper.builder().build();
 
+        entitlements = mock(EntitlementService.class);
+        when(entitlements.hasFeature(eq(1L), anyString())).thenReturn(EntitlementResult.available(true));
         service = new FollowGateService(
                 sessionRepository,
                 messagingClient,
                 accessTokenService,
                 statusService,
                 entityManager,
-                objectMapper
+                objectMapper, null, entitlements
         );
     }
 
@@ -233,6 +237,26 @@ class FollowGateServiceTest {
         verify(statusService, times(3)).markUnlockedSent(10L, unlockResponse);
     }
 
+    @Test
+    void rejectsWrongSenderAndPreviouslyClaimedEventsBeforeTokenAccess() {
+        var session = createSession(FollowGateStatus.PENDING_FOLLOW, "Private", null);
+        when(sessionRepository.findByGateToken(GATE_TOKEN)).thenReturn(Optional.of(session));
+        when(messagingClient.isMessagingEnabled()).thenReturn(true);
+        when(sessionRepository.claimEvent(IG_ACCOUNT_ID, "mid.used")).thenReturn(0);
+        assertEquals("RECIPIENT_MISMATCH", service.handlePostbackEvent(new InstagramPostbackEvent(
+                IG_ACCOUNT_ID, "other", IG_ACCOUNT_ID, "FOLLOW_GATE:" + GATE_TOKEN, "", "mid.a", 1L)));
+        assertEquals("DUPLICATE", service.handlePostbackEvent(new InstagramPostbackEvent(
+                IG_ACCOUNT_ID, SENDER_ID, IG_ACCOUNT_ID, "FOLLOW_GATE:" + GATE_TOKEN, "", "mid.used", 1L)));
+        when(entitlements.hasFeature(1L, "follow_gate"))
+                .thenReturn(EntitlementResult.unavailable(EntitlementResult.Status.NO_ACTIVE_SUBSCRIPTION));
+        assertEquals("FEATURE_UNAVAILABLE", service.handlePostbackEvent(new InstagramPostbackEvent(
+                IG_ACCOUNT_ID, SENDER_ID, IG_ACCOUNT_ID, "FOLLOW_GATE:" + GATE_TOKEN, "", "mid.expired", 1L)));
+        session.setCreatedAt(Instant.now().minusSeconds(60));
+        assertEquals("STALE_EVENT", service.handlePostbackEvent(new InstagramPostbackEvent(
+                IG_ACCOUNT_ID, SENDER_ID, IG_ACCOUNT_ID, "FOLLOW_GATE:" + GATE_TOKEN, "", "mid.old", 1L)));
+        verifyNoInteractions(accessTokenService, statusService);
+    }
+
     private FollowGateSession createSession(FollowGateStatus status, String replyMessage, String dmCardJson) {
         User user = new User();
         user.setId(1L);
@@ -244,6 +268,7 @@ class FollowGateServiceTest {
 
         AutomationRule rule = new AutomationRule();
         rule.setId(2L);
+        rule.setFollowGateEnabled(true);
 
         MessageDelivery delivery = new MessageDelivery();
         delivery.setId(10L);
@@ -265,5 +290,30 @@ class FollowGateServiceTest {
                 .status(status)
                 .expiresAt(Instant.now().plusSeconds(3600))
                 .build();
+    }
+
+    @Test
+    void preSendFailureAndExplicitThrottlingAllowRedeliveryButTimeoutKeepsUnlockClaim() {
+        var session = createSession(FollowGateStatus.PENDING_FOLLOW, "Private", null);
+        when(sessionRepository.findByGateToken(GATE_TOKEN)).thenReturn(Optional.of(session));
+        when(messagingClient.isMessagingEnabled()).thenReturn(true);
+        when(accessTokenService.getAccessToken(1L, 5L, IG_ACCOUNT_ID)).thenReturn(ACCESS_TOKEN);
+        when(messagingClient.checkFollowerStatus(SENDER_ID, ACCESS_TOKEN))
+                .thenReturn(FollowerCheckStatus.UNKNOWN, FollowerCheckStatus.FOLLOWING);
+        var event = new InstagramPostbackEvent(IG_ACCOUNT_ID, SENDER_ID, IG_ACCOUNT_ID,
+                "FOLLOW_GATE:" + GATE_TOKEN, "", "mid.retry", 1L);
+        assertThrows(IllegalStateException.class, () -> service.handlePostbackEvent(event));
+        verify(sessionRepository).releaseEvent(IG_ACCOUNT_ID, "mid.retry");
+        when(messagingClient.sendDirectMessage(IG_ACCOUNT_ID, SENDER_ID, "Private", null, ACCESS_TOKEN))
+                .thenThrow(new IllegalStateException("META_HTTP_429"), new IllegalStateException("META_DELIVERY_UNKNOWN"));
+        assertThrows(IllegalStateException.class, () -> service.handlePostbackEvent(event));
+        assertThrows(IllegalStateException.class, () -> service.handlePostbackEvent(event));
+        verify(sessionRepository, times(2)).releaseEvent(IG_ACCOUNT_ID, "mid.retry");
+        verify(sessionRepository, times(1)).releaseEvent(IG_ACCOUNT_ID, "unlock:" + GATE_TOKEN);
+        when(sessionRepository.claimEvent(IG_ACCOUNT_ID, "unlock:" + GATE_TOKEN)).thenReturn(0);
+        assertEquals("UNLOCK_ALREADY_ATTEMPTED", service.handlePostbackEvent(new InstagramPostbackEvent(
+                IG_ACCOUNT_ID, SENDER_ID, IG_ACCOUNT_ID, "FOLLOW_GATE:" + GATE_TOKEN, "", "mid.other", 2L)));
+        verify(messagingClient, times(2)).sendDirectMessage(IG_ACCOUNT_ID, SENDER_ID, "Private", null, ACCESS_TOKEN);
+        verifyNoInteractions(statusService);
     }
 }

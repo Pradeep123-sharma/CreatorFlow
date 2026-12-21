@@ -95,7 +95,7 @@ class InstagramWebhookControllerTest {
         String email =
                 "webhook-http-" + uniqueId + "@example.com";
 
-        igUserId = "ig-" + uniqueId;
+        igUserId = Long.toUnsignedString(UUID.randomUUID().getMostSignificantBits());
 
         commentId = "comment-" + uniqueId;
 
@@ -229,6 +229,26 @@ class InstagramWebhookControllerTest {
                                 .param("hub.challenge", "123456")
                 )
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void duplicateSignedStoryRepliesAreStoredOnceForTheRecipient() throws Exception {
+        byte[] payload = """
+                {"object":"instagram","entry":[{"id":"%s","messaging":[
+                  {"sender":{"id":"222"},"recipient":{"id":"%s"},"timestamp":1800000000000,
+                   "message":{"mid":"story.mid","text":"LINK","reply_to":{"story":{"id":"333"}}}}
+                ]}]}
+                """.formatted(igUserId, igUserId).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post(PATH).servletPath(PATH).contentType(MediaType.APPLICATION_JSON)
+                            .header("X-Hub-Signature-256", signPayload(payload)).content(payload))
+                    .andExpect(status().isOk());
+        }
+        var rows = eventRepository.findAll().stream().filter(e -> igUserId.equals(e.getIgAccountId())).toList();
+        assertEquals(1, rows.size());
+        assertEquals("333", rows.getFirst().getMediaId());
+        assertEquals("222", rows.getFirst().getCommenterId());
+        assertTrue(rows.getFirst().getCommentId().startsWith("story:"));
     }
 
     @Test

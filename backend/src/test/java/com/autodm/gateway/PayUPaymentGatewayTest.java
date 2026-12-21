@@ -37,24 +37,49 @@ class PayUPaymentGatewayTest {
     }
 
     @Test
-    void generatesVersion19CheckoutFieldsAndFormatsMinorUnitsAsRupees() {
+    void generatesStandardHostedCheckoutFieldsAndFormatsMinorUnitsAsRupees() {
         var initiation = gateway.initiate(request(1234L));
 
         assertEquals("https://test.payu.in/_payment", initiation.checkoutUrl());
         assertEquals("txn-123", initiation.providerTransactionReference());
         assertEquals("12.34", initiation.checkoutFields().get("amount"));
-        assertEquals("19", initiation.checkoutFields().get("api_version"));
+        assertFalse(initiation.checkoutFields().containsKey("api_version"));
         assertEquals("test-key", initiation.checkoutFields().get("key"));
+        assertEquals("9876543210", initiation.checkoutFields().get("phone"));
         assertEquals("https://creatorflow.example/payu/success",
                 initiation.checkoutFields().get("surl"));
         assertEquals("https://creatorflow.example/payu/failure",
                 initiation.checkoutFields().get("furl"));
         assertEquals(
-                "a5f192440a0c3bea80a06021b3918d60c5fab6e198910053d78df7b61d998816"
-                        + "0d145fa0873c2deedccb31e052123da02132c6dd22de701cba3a171ab00d8b80",
+                "fef05d8836e93d2b03217fbdfbd9d9bc08f3c5cd7c5af7b5c696a156e6f6b2c1"
+                        + "938397c058eedb2c30c81bc1b3c57711bbc021399e806d400533d12b46eed439",
                 initiation.checkoutFields().get("hash")
         );
         assertFalse(initiation.checkoutFields().containsValue("test-salt"));
+    }
+
+    @Test
+    void matchesOfficialPayuHostedCheckoutHashVectorAndTrimsInputWhitespace() {
+        assertEquals(
+                "d4827a144f30e86ab10f9413320895c2dcf0e3a8956bbb76a4d7e3e2c2817281"
+                        + "ab58566fcf296024ecd70e0699ed8a9531dd4087ab8f6bf3b33c131b6155d993",
+                PayuHashGenerator.paymentRequestHash(
+                        "gtKFFx", "T931014", "10.00", "iPhone", "PayU", "test@example.com", "eCwWELxi"
+                )
+        );
+
+        PaymentGatewayRequest padded = new PaymentGatewayRequest(
+                " txn-123 ", 1234L, "INR", PaymentStatus.PENDING,
+                " Plan ", " Ava ", " ava@example.test ", "9876543210"
+        );
+        var cleanInitiation = gateway.initiate(request(1234L));
+        var paddedInitiation = gateway.initiate(padded);
+
+        assertEquals(cleanInitiation.checkoutFields().get("hash"), paddedInitiation.checkoutFields().get("hash"));
+        assertEquals("Plan", paddedInitiation.checkoutFields().get("productinfo"));
+        assertEquals("Ava", paddedInitiation.checkoutFields().get("firstname"));
+        assertEquals("ava@example.test", paddedInitiation.checkoutFields().get("email"));
+        assertEquals("9876543210", paddedInitiation.checkoutFields().get("phone"));
     }
 
     @Test
@@ -222,6 +247,96 @@ class PayUPaymentGatewayTest {
                         }
                         """, MediaType.APPLICATION_JSON));
         assertEquals(PaymentStatus.CANCELLED, gateway.verify(request(1234L)));
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo("https://test.payu.in/merchant/postservice?form=2"))
+                .andRespond(withSuccess("""
+                        {
+                          "status": 1,
+                          "transaction_details": {
+                            "txn-123": {
+                              "txnid": "txn-123",
+                              "amt": "12.34",
+                              "status": "dropped"
+                            }
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+        assertEquals(PaymentStatus.FAILED, gateway.verify(request(1234L)));
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo("https://test.payu.in/merchant/postservice?form=2"))
+                .andRespond(withSuccess("""
+                        {
+                          "status": 1,
+                          "transaction_details": {
+                            "txn-123": {
+                              "txnid": "txn-123",
+                              "amt": "12.34",
+                              "status": "expired"
+                            }
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+        assertEquals(PaymentStatus.CANCELLED, gateway.verify(request(1234L)));
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo("https://test.payu.in/merchant/postservice?form=2"))
+                .andRespond(withSuccess("""
+                        {
+                          "status": 1,
+                          "transaction_details": {
+                            "txn-123": {
+                              "txnid": "txn-123",
+                              "amt": "12.34",
+                              "status": "pending",
+                              "unmappedstatus": "dropped"
+                            }
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+        assertEquals(PaymentStatus.FAILED, gateway.verify(request(1234L)));
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo("https://test.payu.in/merchant/postservice?form=2"))
+                .andRespond(withSuccess("""
+                        {
+                          "status": 1,
+                          "transaction_details": {
+                            "txn-123": {
+                              "txnid": "txn-123",
+                              "amt": "12.34",
+                              "status": "pending",
+                              "unmappedstatus": "auth"
+                            }
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+        assertEquals(PaymentStatus.PENDING, gateway.verify(request(1234L)));
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo("https://test.payu.in/merchant/postservice?form=2"))
+                .andRespond(withSuccess("""
+                        {
+                          "status": 1,
+                          "transaction_details": {
+                            "txn-123": {
+                              "txnid": "txn-123",
+                              "amt": "12.34",
+                              "status": "pending",
+                              "unmappedstatus": "in progress"
+                            }
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+        var inProgressOutcome = gateway.verifyDetailed(request(1234L), PayuEnvironment.TEST);
+        assertEquals(PaymentStatus.PENDING, inProgressOutcome.status());
+        assertTrue(inProgressOutcome.knownToGateway());
         server.verify();
     }
 

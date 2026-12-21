@@ -476,4 +476,14 @@ class PrivateReplyEligibilityServiceTest {
         );
     }
 
+
+    @Test
+    void storyRepliesHaveAShorterMessagingWindow() {
+        event.setEventTimestamp(Instant.now().minus(Duration.ofHours(25)).getEpochSecond());
+        assertTrue(service.evaluate(event).eligible());
+        event.setCommentId(StoryReply.key("mid.1"));
+        assertFalse(service.evaluate(event).eligible());
+        event.setEventTimestamp(Instant.now().minusSeconds(60).getEpochSecond());
+        assertTrue(service.evaluate(event).eligible());
+    }
 }

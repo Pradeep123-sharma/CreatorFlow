@@ -115,7 +115,7 @@ class PaymentServiceIntegrationTest {
     }
 
     private void cleanFixtures() {
-        String testUsers = "payment-service-%@example.com";
+        String testUsers = "%payment-service-%@example.com";
         String testPlans = "payment-service-plan-%";
         jdbcTemplate.update("""
                 DELETE FROM payment_events
@@ -534,5 +534,94 @@ class PaymentServiceIntegrationTest {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
         }
+    }
+
+    @Test
+    void succeededPaymentGeneratesPermanentUniqueReceiptAndImmutableBillingDetails() {
+        User user = createUser();
+        String originalEmail = user.getEmail();
+        SubscriptionPlan plan = createPlan(true, true);
+
+        PaymentResponse pending = paymentService.createCheckout(
+                originalEmail,
+                new CheckoutRequest(plan.getId(), "receipt-idem-1")
+        ).payment();
+        assertNull(pending.receiptNumber());
+        assertEquals(originalEmail, pending.billedToEmail());
+
+        PaymentResponse succeeded = paymentService.simulateSuccess(originalEmail, pending.merchantTransactionId());
+        assertEquals(PaymentStatus.SUCCEEDED, succeeded.status());
+        assertNotNull(succeeded.receiptNumber());
+        assertTrue(succeeded.receiptNumber().startsWith("INF-REC-"));
+        assertEquals(originalEmail, succeeded.billedToEmail());
+        assertNotNull(succeeded.activatedSubscriptionId());
+        assertNotNull(succeeded.billingPeriodStart());
+        assertNotNull(succeeded.billingPeriodEnd());
+
+        // Mutating the user's email later must not alter historical billing details on the receipt
+        String updatedEmail = "payment-service-updated-" + UUID.randomUUID() + "@example.com";
+        user.setEmail(updatedEmail);
+        userRepository.saveAndFlush(user);
+
+        PaymentResponse fetched = paymentService.getPaymentStatus(updatedEmail, pending.merchantTransactionId());
+        assertEquals(succeeded.receiptNumber(), fetched.receiptNumber());
+        assertEquals(originalEmail, fetched.billedToEmail());
+        assertEquals(succeeded.billingPeriodStart(), fetched.billingPeriodStart());
+        assertEquals(succeeded.billingPeriodEnd(), fetched.billingPeriodEnd());
+
+        // Failed payment must not receive a receipt number
+        User failedUser = createUser();
+        PaymentResponse failedCheckout = paymentService.createCheckout(
+                failedUser.getEmail(),
+                new CheckoutRequest(plan.getId(), "receipt-idem-fail")
+        ).payment();
+        PaymentResponse failed = paymentService.simulateFailure(failedUser.getEmail(), failedCheckout.merchantTransactionId());
+        assertEquals(PaymentStatus.FAILED, failed.status());
+        assertNull(failed.receiptNumber());
+    }
+
+    @Test
+    void paymentHistoryIsPaginatedAndEnforcesOwnership() {
+        User owner = createUser();
+        User otherUser = createUser();
+        SubscriptionPlan plan = createPlan(true, true);
+
+        PaymentResponse first = paymentService.createCheckout(
+                owner.getEmail(),
+                new CheckoutRequest(plan.getId(), "hist-1")
+        ).payment();
+        paymentService.simulateFailure(owner.getEmail(), first.merchantTransactionId());
+
+        PaymentResponse second = paymentService.createCheckout(
+                owner.getEmail(),
+                new CheckoutRequest(plan.getId(), "hist-2")
+        ).payment();
+        paymentService.simulateSuccess(owner.getEmail(), second.merchantTransactionId());
+
+        PaymentResponse otherPayment = paymentService.createCheckout(
+                otherUser.getEmail(),
+                new CheckoutRequest(plan.getId(), "hist-other")
+        ).payment();
+        paymentService.simulateSuccess(otherUser.getEmail(), otherPayment.merchantTransactionId());
+
+        var pageZero = paymentService.getPaymentHistory(owner.getEmail(), 0, 1);
+        assertEquals(1, pageZero.content().size());
+        assertEquals(2, pageZero.totalElements());
+        assertEquals(2, pageZero.totalPages());
+        assertTrue(pageZero.first());
+        assertFalse(pageZero.last());
+        assertEquals(second.merchantTransactionId(), pageZero.content().get(0).merchantTransactionId());
+        assertNotNull(pageZero.content().get(0).receiptNumber());
+
+        var pageOne = paymentService.getPaymentHistory(owner.getEmail(), 1, 1);
+        assertEquals(1, pageOne.content().size());
+        assertEquals(first.merchantTransactionId(), pageOne.content().get(0).merchantTransactionId());
+        assertNull(pageOne.content().get(0).receiptNumber());
+
+        ResponseStatusException unauthorizedLookup = assertThrows(
+                ResponseStatusException.class,
+                () -> paymentService.getPaymentStatus(otherUser.getEmail(), second.merchantTransactionId())
+        );
+        assertEquals(HttpStatus.NOT_FOUND, unauthorizedLookup.getStatusCode());
     }
 }

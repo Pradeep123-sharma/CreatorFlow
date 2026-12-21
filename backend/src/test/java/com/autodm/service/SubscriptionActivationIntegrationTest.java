@@ -103,7 +103,7 @@ class SubscriptionActivationIntegrationTest {
     private SubscriptionPlan plan;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws java.sql.SQLException {
         cleanDatabase();
         when(payuGateway.provider()).thenReturn(com.autodm.enums.PaymentProvider.PAYU);
         when(payuGateway.payuEnvironment()).thenReturn(com.autodm.enums.PayuEnvironment.TEST);
@@ -147,7 +147,7 @@ class SubscriptionActivationIntegrationTest {
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws java.sql.SQLException {
         cleanDatabase();
     }
 
@@ -478,7 +478,8 @@ class SubscriptionActivationIntegrationTest {
         );
     }
 
-    private void cleanDatabase() {
+    private void cleanDatabase() throws java.sql.SQLException {
+        com.autodm.TestDatabaseGuard.assertTestDatabase(jdbcTemplate.getDataSource());
         entitlementSnapshotRepository.deleteAll();
         paymentEventRepository.deleteAll();
         paymentRepository.deleteAll();

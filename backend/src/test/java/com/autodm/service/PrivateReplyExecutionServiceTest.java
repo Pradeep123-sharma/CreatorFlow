@@ -570,6 +570,15 @@ class PrivateReplyExecutionServiceTest {
 
     @Test
     void shouldSendFollowGateCardWhenFollowGateEnabledAndCommenterNotFollowing() {
+        executeGatePrompt(false);
+    }
+
+    @Test
+    void failedGatePersistenceDoesNotAnnounceSuccessOrResend() {
+        executeGatePrompt(true);
+    }
+
+    private void executeGatePrompt(boolean failPersistence) {
         FollowGateService followGateService = mock(FollowGateService.class);
         PrivateReplyExecutionService gatedService = new PrivateReplyExecutionService(
                 eligibilityService,
@@ -619,11 +628,21 @@ class PrivateReplyExecutionServiceTest {
                 IG_ACCOUNT_ID, COMMENT_ID, gateCard.title(), gateCard, ACCESS_TOKEN))
                 .thenReturn(RESPONSE);
 
+        if (failPersistence) {
+            when(followGateService.createPendingSession(EVENT_ID, DELIVERY_ID, gatedRule, "tok123", null, RESPONSE))
+                    .thenThrow(new IllegalStateException("database unavailable"));
+            assertEquals("UNKNOWN", gatedService.executePrivateReply(EVENT_ID).status());
+            verify(statusService).markUnknown(DELIVERY_ID, "META_DELIVERY_UNKNOWN");
+            verify(messagingClient, never()).postPublicCommentReply(anyString(), anyString(), anyString());
+            verify(messagingClient, times(1)).sendPrivateReply(
+                    IG_ACCOUNT_ID, COMMENT_ID, gateCard.title(), gateCard, ACCESS_TOKEN);
+            return;
+        }
         var result = gatedService.executePrivateReply(EVENT_ID);
 
         assertEquals("AWAITING_FOLLOW", result.status());
         assertEquals("FOLLOW_GATE_SENT", result.reason());
-        verify(statusService).markAwaitingFollow(DELIVERY_ID, RESPONSE);
+        verify(statusService, never()).markSent(DELIVERY_ID, RESPONSE);
         verify(followGateService).createPendingSession(
                 EVENT_ID, DELIVERY_ID, gatedRule, "tok123", null, RESPONSE);
         verify(messagingClient).postPublicCommentReply(COMMENT_ID, "Check your DM!", ACCESS_TOKEN);
@@ -671,5 +690,25 @@ class PrivateReplyExecutionServiceTest {
         assertEquals("SENT", result.status());
         verify(statusService).markSent(DELIVERY_ID, RESPONSE);
         verifyNoInteractions(followGateService);
+    }
+
+    @Test
+    void storyReplyUsesSenderDirectlyWithoutCommentLookupOrPublicReply() {
+        String key = StoryReply.key("mid.reply");
+        selectedRule = new SelectedAutomationRule(
+                1L, REPLY_VARIANT_ID, 1L, 5L, IG_ACCOUNT_ID, key, MEDIA_ID, COMMENTER_ID, REPLY_MESSAGE);
+        when(messagingClient.isMessagingEnabled()).thenReturn(true);
+        when(eligibilityService.evaluateById(EVENT_ID)).thenReturn(PrivateReplyEligibilityResult.allowed());
+        when(selectionService.selectRule(EVENT_ID)).thenReturn(Optional.of(selectedRule));
+        when(accessTokenService.getAccessToken(1L, 5L, IG_ACCOUNT_ID)).thenReturn(ACCESS_TOKEN);
+        when(reservationService.reserveDelivery(EVENT_ID, 1L, REPLY_VARIANT_ID, IG_ACCOUNT_ID, key, REPLY_MESSAGE))
+                .thenReturn(Optional.of(DELIVERY_ID));
+        when(reservationService.claimDelivery(DELIVERY_ID)).thenReturn(true);
+        when(messagingClient.sendDirectMessage(IG_ACCOUNT_ID, COMMENTER_ID, REPLY_MESSAGE, null, ACCESS_TOKEN))
+                .thenReturn(RESPONSE);
+        assertEquals("SENT", service.executePrivateReply(EVENT_ID).status());
+        verify(statusService).markSent(DELIVERY_ID, RESPONSE);
+        verifyNoInteractions(finalEligibilityService);
+        verifyNoMessageSent();
     }
 }

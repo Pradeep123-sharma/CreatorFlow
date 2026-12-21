@@ -202,27 +202,13 @@ public class InstagramWebhookController {
 
             if (followGateService != null && !postbackEvents.isEmpty()) {
                 for (InstagramPostbackEvent postback : postbackEvents) {
-                    try {
-                        String outcome = followGateService.handlePostbackEvent(postback);
-                        log.info("Processed Instagram postback igAccountId={} outcome={}",
-                                postback.igAccountId(), outcome);
-                    } catch (RuntimeException postbackEx) {
-                        log.warn("Postback handling failed for igAccountId={}: {}",
-                                postback.igAccountId(), postbackEx.getMessage());
-                    }
+                    followGateService.handlePostbackEvent(postback);
                 }
             }
 
             if (followGateService != null && !messageEvents.isEmpty()) {
                 for (InstagramMessageEvent messageEvent : messageEvents) {
-                    try {
-                        String outcome = followGateService.handleMessageEvent(messageEvent);
-                        log.info("Processed Instagram DM message igAccountId={} outcome={}",
-                                messageEvent.igAccountId(), outcome);
-                    } catch (RuntimeException messageEx) {
-                        log.warn("DM message handling failed for igAccountId={}: {}",
-                                messageEvent.igAccountId(), messageEx.getMessage());
-                    }
+                    followGateService.handleMessageEvent(messageEvent);
                 }
             }
 

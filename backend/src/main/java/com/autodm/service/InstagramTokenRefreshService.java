@@ -135,7 +135,7 @@ public class InstagramTokenRefreshService {
                 refreshedCount++;
             } catch (RuntimeException ex) {
                 failedCount++;
-                String errorSummary = truncateError(ex.getMessage());
+                String errorSummary = "Token refresh failed (" + ex.getClass().getSimpleName() + ")";
                 account.setTokenRefreshAttemptedAt(now);
                 account.setTokenRefreshError(errorSummary);
 
@@ -190,11 +190,4 @@ public class InstagramTokenRefreshService {
         return sent;
     }
 
-    private static String truncateError(String message) {
-        if (message == null || message.isBlank()) {
-            return "Token refresh failed";
-        }
-        String trimmed = message.strip();
-        return trimmed.length() <= 255 ? trimmed : trimmed.substring(0, 255);
-    }
 }

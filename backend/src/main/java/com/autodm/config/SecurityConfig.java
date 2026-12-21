@@ -1,5 +1,6 @@
 package com.autodm.config;
 
+import com.autodm.filter.SessionRevocationFilter;
 import com.autodm.filter.AuthRateLimitFilter;
 import com.autodm.filter.AuthRateLimitStore;
 import com.autodm.filter.InMemoryAuthRateLimitStore;
@@ -7,7 +8,11 @@ import com.autodm.filter.JdbcAuthRateLimitStore;
 import com.autodm.filter.WebhookPayloadSizeFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -16,6 +21,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -54,6 +62,29 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    private DaoAuthenticationProvider passwordAuthentication(
+            UserDetailsService users, PasswordEncoder encoder) {
+        var provider = new DaoAuthenticationProvider(users);
+        provider.setPasswordEncoder(encoder);
+        // Only disclose account status after the password has been verified.
+        provider.setPreAuthenticationChecks(user -> {});
+        provider.setPostAuthenticationChecks(new AccountStatusUserDetailsChecker());
+        return provider;
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(
+            AuthenticationConfiguration configuration,
+            ObjectProvider<UserDetailsService> usersProvider,
+            PasswordEncoder encoder
+    ) throws Exception {
+        UserDetailsService users = usersProvider.getIfAvailable();
+        if (users == null) {
+            return configuration.getAuthenticationManager();
+        }
+        return new ProviderManager(passwordAuthentication(users, encoder));
+    }
+
     @Bean
     public AuthRateLimitStore authRateLimitStore(JdbcTemplate jdbcTemplate) {
         if ("memory".equalsIgnoreCase(authRateLimitStoreType)) {
@@ -65,11 +96,16 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            AuthRateLimitStore authRateLimitStore
+            JdbcTemplate jdbcTemplate,
+            AuthRateLimitStore authRateLimitStore,
+            AuthenticationManager authenticationManager
     ) throws Exception {
         RequestMatcher apiRequestMatcher = SecurityConfig::isApiRequest;
 
+        http.authenticationManager(authenticationManager);
 
+
+        http.addFilterBefore(new SessionRevocationFilter(jdbcTemplate), CsrfFilter.class);
         http.addFilterBefore(
                 new WebhookPayloadSizeFilter(maxWebhookPayloadBytes),
                 CsrfFilter.class
@@ -114,10 +150,12 @@ public class SecurityConfig {
                         "/api/auth/verify-email",
                         "/api/auth/resend-verification",
                         "/api/auth/forgot-password",
-                        "/api/auth/reset-password"
+                        "/api/auth/reset-password",
+                        "/api/account/email/confirm"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/webhooks/instagram").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/plans").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/contact").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/webhooks/instagram").permitAll()
                 .requestMatchers(HttpMethod.POST,
                         "/api/payments/payu/callback/success",

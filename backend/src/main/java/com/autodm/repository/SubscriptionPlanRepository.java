@@ -17,6 +17,14 @@ public interface SubscriptionPlanRepository extends JpaRepository<SubscriptionPl
 
     List<SubscriptionPlan> findAllByPublishedTrueOrderByPriceMinorAscIdAsc();
 
+    List<SubscriptionPlan> findAllByPublishedTrueAndActiveTrueOrderByPriceMinorAscIdAsc();
+
+    Optional<SubscriptionPlan> findByCode(String code);
+
+    boolean existsByCode(String code);
+
+    boolean existsByCodeAndIdNot(String code, Long id);
+
     boolean existsByName(String name);
 
     boolean existsByNameAndIdNot(String name, Long id);

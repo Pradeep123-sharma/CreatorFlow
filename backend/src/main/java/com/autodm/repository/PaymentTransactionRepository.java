@@ -4,7 +4,9 @@ import com.autodm.entity.PaymentTransaction;
 import com.autodm.enums.PaymentProvider;
 import com.autodm.enums.PaymentStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -17,14 +19,19 @@ import java.util.Collection;
 
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransaction, Long> {
 
+    @EntityGraph(attributePaths = {"activatedSubscription"})
     Optional<PaymentTransaction> findByMerchantTransactionId(String merchantTransactionId);
 
     Optional<PaymentTransaction> findByUser_IdAndIdempotencyKey(Long userId, String idempotencyKey);
 
+    @EntityGraph(attributePaths = {"activatedSubscription"})
     Optional<PaymentTransaction> findByUser_EmailAndMerchantTransactionId(
             String email,
             String merchantTransactionId
     );
+
+    @EntityGraph(attributePaths = {"activatedSubscription"})
+    Page<PaymentTransaction> findByUser_EmailOrderByCreatedAtDesc(String email, Pageable pageable);
 
     boolean existsByUser_IdAndStatusIn(Long userId, Collection<PaymentStatus> statuses);
 
@@ -50,6 +57,7 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
 
     List<PaymentTransaction> findAllByUser_IdOrderByCreatedAtDesc(Long userId);
 
+    @EntityGraph(attributePaths = {"activatedSubscription"})
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT p
@@ -62,10 +70,12 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
             @Param("merchantTransactionId") String merchantTransactionId
     );
 
+    @EntityGraph(attributePaths = {"activatedSubscription"})
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM PaymentTransaction p WHERE p.id = :id")
     Optional<PaymentTransaction> findByIdForUpdate(@Param("id") Long id);
 
+    @EntityGraph(attributePaths = {"activatedSubscription"})
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM PaymentTransaction p WHERE p.merchantTransactionId = :merchantTransactionId")
     Optional<PaymentTransaction> findByMerchantTransactionIdForUpdate(

@@ -20,21 +20,41 @@ public final class PayuHashGenerator {
             String productInfo,
             String firstName,
             String email,
-            String phone,
+            String salt
+    ) {
+        return paymentRequestHash(key, transactionId, amount, productInfo, firstName, email, "", "", "", "", "", salt);
+    }
+
+    public static String paymentRequestHash(
+            String key,
+            String transactionId,
+            String amount,
+            String productInfo,
+            String firstName,
+            String email,
+            String udf1,
+            String udf2,
+            String udf3,
+            String udf4,
+            String udf5,
             String salt
     ) {
         List<String> fields = new ArrayList<>();
-        fields.add(key);
-        fields.add(transactionId);
-        fields.add(amount);
-        fields.add(productInfo);
-        fields.add(firstName);
-        fields.add(email);
-        for (int index = 0; index < 15; index++) {
+        fields.add(nullToEmpty(key));
+        fields.add(nullToEmpty(transactionId));
+        fields.add(nullToEmpty(amount));
+        fields.add(nullToEmpty(productInfo));
+        fields.add(nullToEmpty(firstName));
+        fields.add(nullToEmpty(email));
+        fields.add(nullToEmpty(udf1));
+        fields.add(nullToEmpty(udf2));
+        fields.add(nullToEmpty(udf3));
+        fields.add(nullToEmpty(udf4));
+        fields.add(nullToEmpty(udf5));
+        for (int index = 0; index < 5; index++) {
             fields.add("");
         }
-        fields.add(phone);
-        fields.add(salt);
+        fields.add(nullToEmpty(salt));
         return sha512(String.join("|", fields));
     }
 

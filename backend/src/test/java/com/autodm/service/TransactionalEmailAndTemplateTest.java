@@ -103,5 +103,22 @@ class TransactionalEmailAndTemplateTest {
         );
         assertTrue(smtp.send(sample));
         verify(mailSender).send(any(MimeMessage.class));
+
+        var prodEnv = new org.springframework.mock.env.MockEnvironment().withProperty("spring.profiles.active", "prod");
+        prodEnv.setActiveProfiles("prod");
+        var prodLog = new TransactionalEmailService(
+                true, "log", "from@test.com", "", "", RestClient.create(), null, prodEnv
+        );
+        assertFalse(prodLog.isRealDeliveryConfigured());
+        assertFalse(prodLog.send(sample));
+
+        var prodMock = new TransactionalEmailService(
+                true, "mock", "from@test.com", "", "", RestClient.create(), null, prodEnv
+        );
+        assertFalse(prodMock.isRealDeliveryConfigured());
+        assertFalse(prodMock.send(sample));
+
+        assertTrue(resend.isRealDeliveryConfigured());
+        assertTrue(smtp.isRealDeliveryConfigured());
     }
 }

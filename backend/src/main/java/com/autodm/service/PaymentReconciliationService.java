@@ -107,7 +107,7 @@ public class PaymentReconciliationService {
             }
             checked++;
             try {
-                PaymentStatus verifiedStatus = verifyWithRetry(
+                PayUPaymentGateway.VerificationOutcome outcome = verifyDetailedWithRetry(
                         gateway,
                         new PaymentGatewayRequest(
                                 payment.getMerchantTransactionId(),
@@ -117,6 +117,7 @@ public class PaymentReconciliationService {
                         ),
                         env
                 );
+                PaymentStatus verifiedStatus = outcome.status();
                 if (verifiedStatus == PaymentStatus.SUCCEEDED
                         || verifiedStatus == PaymentStatus.FAILED
                         || verifiedStatus == PaymentStatus.CANCELLED) {
@@ -156,7 +157,14 @@ public class PaymentReconciliationService {
                 } else if (verifiedStatus == PaymentStatus.PENDING
                         && payment.getCreatedAt() != null
                         && payment.getCreatedAt().isBefore(timeoutCutoff)) {
-                    // Never mark uncertain payments as FAILED/CANCELLED/EXPIRED; keep pending reconciliation.
+                    if (!outcome.knownToGateway()) {
+                        persistenceService.cancelPendingPayment(
+                                payment.getUser().getEmail(),
+                                payment.getMerchantTransactionId(),
+                                "payment.expired.timeout"
+                        );
+                    }
+                    // Never mark gateway-confirmed PENDING payments as CANCELLED on timeout; keep under reconciliation.
                     timedOut++;
                 }
             } catch (RuntimeException exception) {
@@ -210,7 +218,7 @@ public class PaymentReconciliationService {
         return new ActivationSummary(checked, activated, errors);
     }
 
-    private PaymentStatus verifyWithRetry(
+    private PayUPaymentGateway.VerificationOutcome verifyDetailedWithRetry(
             PayUPaymentGateway gateway,
             PaymentGatewayRequest request,
             PayuEnvironment env
@@ -224,7 +232,11 @@ public class PaymentReconciliationService {
         IllegalStateException lastFailure = null;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
-                return gateway.verify(request, env);
+                PayUPaymentGateway.VerificationOutcome detailed = gateway.verifyDetailed(request, env);
+                if (detailed != null) {
+                    return detailed;
+                }
+                return new PayUPaymentGateway.VerificationOutcome(gateway.verify(request, env), false);
             } catch (IllegalStateException exception) {
                 lastFailure = exception;
                 if (attempt >= maxAttempts) {

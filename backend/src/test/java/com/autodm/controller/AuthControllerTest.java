@@ -52,6 +52,36 @@ class AuthControllerTest {
                 .build();
     }
 
+    @Autowired
+    private com.autodm.repository.FollowGateSessionRepository gates;
+
+    @Test
+    void claimsEachFollowGateMessageOnlyOncePerAccount() {
+        String mid = UUID.randomUUID().toString();
+        assertEquals(1, gates.claimEvent("111", mid));
+        assertEquals(0, gates.claimEvent("111", mid));
+        assertEquals(1, gates.claimEvent("222", mid));
+    }
+
+    @Test
+    void revokedSessionCannotReadProfile() throws Exception {
+        var user = userRepository.saveAndFlush(com.autodm.entity.User.builder()
+                .email(UUID.randomUUID() + "@example.com")
+                .passwordHash(context.getBean(org.springframework.security.crypto.password.PasswordEncoder.class)
+                        .encode("ExamplePassword123!"))
+                .emailVerified(true).build());
+        var login = mockMvc.perform(post("/login").with(csrf()).accept(MediaType.APPLICATION_JSON)
+                        .param("username", user.getEmail()).param("password", "ExamplePassword123!"))
+                .andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) login.getRequest().getSession(false);
+        assertNotNull(session);
+        user.revokeSessions();
+        userRepository.saveAndFlush(user);
+        mockMvc.perform(get("/api/auth/me").session(session).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
+        assertTrue(session.isInvalid());
+    }
+
     @Test
     void shouldReturnCsrfToken() throws Exception {
         mockMvc.perform(get("/api/auth/csrf"))
@@ -73,7 +103,7 @@ class AuthControllerTest {
         String password = "StrongPassword123!";
 
 
-        mockMvc.perform(post("/api/auth/register")
+        var firstRegistration = mockMvc.perform(post("/api/auth/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .accept(MediaType.APPLICATION_JSON)
@@ -81,7 +111,8 @@ class AuthControllerTest {
                                 {"email": "%s", "password": "%s"}
                                 """.formatted(email, password)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.verificationRequired").value(true));
+                .andExpect(jsonPath("$.verificationRequired").value(true))
+                .andReturn().getResponse().getContentAsString();
 
         assertTrue(userRepository.existsByEmail(email));
 
@@ -106,8 +137,8 @@ class AuthControllerTest {
                         .content("""
                                 {"email": "%s", "password": "%s"}
                                 """.formatted(email, password)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Email already registered"));
+                .andExpect(status().isCreated())
+                .andExpect(content().json(firstRegistration));
 
 
         MvcResult loginResult = mockMvc.perform(post("/login")

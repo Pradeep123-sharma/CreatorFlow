@@ -76,11 +76,11 @@ class PlanManagementServiceTest {
 
     @Test
     void shouldListPublishedPlansFromThePublishedOnlyRepositoryQuery() {
-        when(planRepository.findAllByPublishedTrueOrderByPriceMinorAscIdAsc()).thenReturn(List.of());
+        when(planRepository.findAllByPublishedTrueAndActiveTrueOrderByPriceMinorAscIdAsc()).thenReturn(List.of());
 
         assertTrue(service.listPublishedPlans().isEmpty());
 
-        verify(planRepository).findAllByPublishedTrueOrderByPriceMinorAscIdAsc();
+        verify(planRepository).findAllByPublishedTrueAndActiveTrueOrderByPriceMinorAscIdAsc();
         verify(planRepository, never()).findAllByOrderByNameAsc();
     }
 

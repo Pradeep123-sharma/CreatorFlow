@@ -27,6 +27,8 @@ import com.autodm.repository.PlanEntitlementRepository;
 import com.autodm.repository.SubscriptionPlanRepository;
 import com.autodm.repository.UserRepository;
 import com.autodm.repository.UserSubscriptionRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,8 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Currency;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -147,6 +151,15 @@ public class PaymentPersistenceService {
 
         SubscriptionPlan plan = planRepository.findByIdAndPublishedTrue(request.planId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Published plan not found"));
+        if (plan.isEnterprise()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Enterprise plans require contacting sales and cannot be purchased directly"
+            );
+        }
+        if (!plan.isActive()) {
+            throw conflict("Selected plan is currently inactive");
+        }
         validateSupportedPlanTransition(activeSubscriptions, plan);
         List<PlanEntitlement> planEntitlements =
                 planEntitlementRepository.findAllByPlan_IdOrderByEntitlementKeyAsc(plan.getId());
@@ -182,6 +195,7 @@ public class PaymentPersistenceService {
                 .currencySnapshot(plan.getCurrency())
                 .billingIntervalSnapshot(plan.getBillingInterval())
                 .billingIntervalCountSnapshot(plan.getBillingIntervalCount())
+                .billingEmailSnapshot(user.getEmail())
                 .status(PaymentStatus.CREATED)
                 .build();
         PaymentTransaction saved = paymentRepository.saveAndFlush(payment);
@@ -207,8 +221,13 @@ public class PaymentPersistenceService {
             throw conflict("Only free plans can succeed without payment gateway confirmation");
         }
         if (payment.getStatus() == PaymentStatus.CREATED || payment.getStatus() == PaymentStatus.PENDING) {
+            Instant now = clock.instant();
             payment.setStatus(PaymentStatus.SUCCEEDED);
-            payment.setCompletedAt(clock.instant());
+            payment.setCompletedAt(now);
+            assignReceiptNumberIfSucceeded(payment, now);
+            payment = paymentRepository.saveAndFlush(payment);
+        } else if (payment.getStatus() == PaymentStatus.SUCCEEDED && payment.getReceiptNumber() == null) {
+            assignReceiptNumberIfSucceeded(payment, payment.getCompletedAt());
             payment = paymentRepository.saveAndFlush(payment);
         }
         return payment;
@@ -339,6 +358,11 @@ public class PaymentPersistenceService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
     }
 
+    @Transactional(readOnly = true)
+    public Page<PaymentTransaction> findPaymentHistory(String userEmail, Pageable pageable) {
+        return paymentRepository.findByUser_EmailOrderByCreatedAtDesc(userEmail, pageable);
+    }
+
     @Transactional
     public void recordRejectedPayuEvent(
             String merchantTransactionId,
@@ -414,6 +438,10 @@ public class PaymentPersistenceService {
         // Preserve verified successful transactions against out-of-order events,
         // but allow a delayed verified SUCCEEDED result to recover a locally cancelled or timed-out payment.
         if (payment.getStatus() == PaymentStatus.SUCCEEDED) {
+            if (payment.getReceiptNumber() == null) {
+                assignReceiptNumberIfSucceeded(payment, payment.getCompletedAt());
+                return paymentRepository.saveAndFlush(payment);
+            }
             return payment;
         }
         if ((payment.getStatus() == PaymentStatus.FAILED || payment.getStatus() == PaymentStatus.CANCELLED)
@@ -434,6 +462,9 @@ public class PaymentPersistenceService {
                 || verifiedStatus == PaymentStatus.CANCELLED) {
             payment.setStatus(verifiedStatus);
             payment.setCompletedAt(now);
+            if (verifiedStatus == PaymentStatus.SUCCEEDED) {
+                assignReceiptNumberIfSucceeded(payment, now);
+            }
         } else if (verifiedStatus == PaymentStatus.PENDING && payment.getStatus() == PaymentStatus.CREATED) {
             payment.setStatus(PaymentStatus.PENDING);
         }
@@ -484,6 +515,9 @@ public class PaymentPersistenceService {
         paymentEventRepository.saveAndFlush(event);
         payment.setStatus(targetStatus);
         payment.setCompletedAt(now);
+        if (targetStatus == PaymentStatus.SUCCEEDED) {
+            assignReceiptNumberIfSucceeded(payment, now);
+        }
         return paymentRepository.saveAndFlush(payment);
     }
 
@@ -521,6 +555,15 @@ public class PaymentPersistenceService {
     }
 
     public PaymentResponse toResponse(PaymentTransaction payment) {
+        return toResponse(
+                payment,
+                payment.getStatus() == PaymentStatus.CREATED || payment.getStatus() == PaymentStatus.PENDING
+        );
+    }
+
+    public PaymentResponse toResponse(PaymentTransaction payment, boolean cancellable) {
+        boolean isSucceeded = payment.getStatus() == PaymentStatus.SUCCEEDED;
+        UserSubscription subscription = payment.getActivatedSubscription();
         return new PaymentResponse(
                 payment.getId(),
                 payment.getMerchantTransactionId(),
@@ -537,8 +580,26 @@ public class PaymentPersistenceService {
                 payment.getCompletedAt(),
                 null,
                 Map.of(),
-                payment.getActivatedSubscription() != null ? payment.getActivatedSubscription().getId() : null
+                subscription != null ? subscription.getId() : null,
+                cancellable,
+                isSucceeded ? payment.getReceiptNumber() : null,
+                payment.getBillingEmailSnapshot(),
+                isSucceeded && subscription != null ? subscription.getStartsAt() : null,
+                isSucceeded && subscription != null ? subscription.getExpiresAt() : null
         );
+    }
+
+    private void assignReceiptNumberIfSucceeded(PaymentTransaction payment, Instant completedAt) {
+        if (payment.getStatus() != PaymentStatus.SUCCEEDED
+                || payment.getReceiptNumber() != null
+                || payment.getId() == null) {
+            return;
+        }
+        Instant timestamp = completedAt != null
+                ? completedAt
+                : (payment.getCompletedAt() != null ? payment.getCompletedAt() : clock.instant());
+        String datePart = DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(timestamp);
+        payment.setReceiptNumber("INF-REC-" + datePart + "-" + String.format("%06d", payment.getId()));
     }
 
     public PaymentResponse toResponse(
@@ -565,7 +626,12 @@ public class PaymentPersistenceService {
                 response.completedAt(),
                 initiation.checkoutUrl(),
                 initiation.checkoutFields(),
-                response.activatedSubscriptionId()
+                response.activatedSubscriptionId(),
+                response.cancellable(),
+                response.receiptNumber(),
+                response.billedToEmail(),
+                response.billingPeriodStart(),
+                response.billingPeriodEnd()
         );
     }
 
@@ -649,6 +715,9 @@ public class PaymentPersistenceService {
         if (targetPlan.getPriceMinor() == null || activeSubscription.getPriceMinor() == null) {
             return false;
         }
+        if (isCreatorPlan(targetPlan) && isCreatorPlan(activeSubscription.getPlan())) {
+            return false;
+        }
         if (targetPlan.getBillingInterval() == activeSubscription.getBillingInterval()
                 && targetPlan.getBillingIntervalCount() == activeSubscription.getBillingIntervalCount()) {
             return targetPlan.getPriceMinor() < activeSubscription.getPriceMinor();
@@ -658,6 +727,10 @@ public class PaymentPersistenceService {
         BigInteger targetNormalized = BigInteger.valueOf(targetPlan.getPriceMinor()).multiply(BigInteger.valueOf(activeDays));
         BigInteger activeNormalized = BigInteger.valueOf(activeSubscription.getPriceMinor()).multiply(BigInteger.valueOf(targetDays));
         return targetNormalized.compareTo(activeNormalized) < 0;
+    }
+
+    private static boolean isCreatorPlan(SubscriptionPlan plan) {
+        return plan != null && plan.getCode() != null && plan.getCode().startsWith("CREATOR_");
     }
 
     private static long intervalDays(com.autodm.enums.BillingInterval interval) {
