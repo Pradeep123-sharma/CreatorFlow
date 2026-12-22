@@ -4,7 +4,7 @@ import { Container } from '../ui/Container'
 
 export function Footer() {
   return (
-    <footer className="bg-[#F7F4EE] border-t border-zinc-200 pt-16 pb-8 overflow-hidden">
+    <footer className="clay-footer overflow-hidden border-t border-black/10 pt-16 pb-8">
       <Container>
         <div className="grid grid-cols-2 md:grid-cols-6 gap-10 pb-14 border-b border-zinc-200">
           <div className="col-span-2 space-y-4">

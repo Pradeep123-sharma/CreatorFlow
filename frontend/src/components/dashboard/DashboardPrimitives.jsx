@@ -30,7 +30,7 @@ export function PageHeading({ eyebrow, title, description, action }) {
 export function Panel({ title, description, action, children, className = '' }) {
   return (
     <section
-      className={`rounded-2xl border border-zinc-200/80 bg-white/80 p-5 shadow-sm sm:p-6 ${className}`}
+      className={`clay-panel rounded-2xl border border-zinc-200/80 bg-white/80 p-5 shadow-sm sm:p-6 ${className}`}
     >
       {(title || action) && (
         <div className="mb-5 flex items-start justify-between gap-4">

@@ -12,7 +12,7 @@ const SURFACE_ICONS = {
 
 export function TriggersSection() {
   return (
-    <section id="triggers" className="py-16 sm:py-24 bg-white border-y border-zinc-200">
+    <section id="triggers" className="clay-triggers border-y border-black/10 py-16 sm:py-24">
       <Container>
         <SectionHeading
           eyebrow="Every Entry Point"
@@ -28,7 +28,7 @@ export function TriggersSection() {
             return (
               <article
                 key={item.id}
-                className="group rounded-3xl bg-[#F7F4EE] border border-zinc-200 p-6 flex flex-col justify-between hover:border-zinc-400 transition-colors"
+                className="clay-card group flex flex-col justify-between rounded-[28px] border border-black/5 bg-white/80 p-6 transition-transform hover:-translate-y-1"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">

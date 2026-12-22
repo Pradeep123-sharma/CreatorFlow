@@ -56,9 +56,7 @@ function WorkspaceSidebar({
 }) {
   return (
     <aside
-      className={`flex h-full min-h-0 flex-col rounded-2xl border border-zinc-200/80 bg-[#FAF9F6] p-3 shadow-sm transition-[width] duration-200 ${
-        mobile ? 'overflow-y-auto' : 'overflow-hidden'
-      }`}
+      className="clay-sidebar flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-[#FAF9F6] p-3 shadow-sm transition-[width] duration-200"
     >
       <div
         className={`mb-5 flex min-h-9 items-center ${
@@ -88,12 +86,14 @@ function WorkspaceSidebar({
       </div>
 
       {typeof sidebarAction === 'function' ? sidebarAction(collapsed) : sidebarAction}
-      <Navigation
-        items={items}
-        activeItem={activeItem}
-        onNavigate={onNavigate}
-        collapsed={collapsed}
-      />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1 [scrollbar-gutter:stable]">
+        <Navigation
+          items={items}
+          activeItem={activeItem}
+          onNavigate={onNavigate}
+          collapsed={collapsed}
+        />
+      </div>
 
       <div className="mt-auto pt-5">
         {typeof sidebarDetails === 'function' ? sidebarDetails(collapsed) : sidebarDetails}
@@ -173,7 +173,7 @@ export function DashboardShell({
   }
 
   return (
-    <main className="paper-grid h-screen overflow-hidden bg-[#F7F4EE] px-4 text-zinc-900 sm:px-6">
+    <main className="clay-dashboard h-screen overflow-hidden px-4 text-zinc-900 sm:px-6">
       <div className="mx-auto flex h-full w-full max-w-[1440px] flex-col">
         <header className="flex shrink-0 items-center justify-between border-b border-zinc-200/80 py-4">
           <div className="flex min-w-0 items-center gap-3">

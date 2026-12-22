@@ -18,7 +18,9 @@ export function ProtectedRoute({ children }) {
       .catch((requestError) => {
         if (!active) return
         if (requestError instanceof ApiError && requestError.status === 401) {
-          window.location.assign('/login')
+          const destination = `${window.location.pathname}${window.location.search}`
+          const query = new URLSearchParams({ redirectTo: destination })
+          window.location.assign(`/login?${query.toString()}`)
           return
         }
         setError(requestError.message)

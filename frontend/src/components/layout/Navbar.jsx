@@ -13,7 +13,7 @@ export function Navbar({ onOpenAuth }) {
   }
 
   return (
-    <header className="sticky top-0 z-50 bg-[#F7F4EE]/90 backdrop-blur-md border-b border-zinc-200/80">
+    <header className="clay-navbar sticky top-0 z-50 border-b border-black/10 backdrop-blur-md">
       <Container>
         <div className="h-16 flex items-center justify-between gap-4">
           <BrandLogo />

@@ -7,7 +7,7 @@ export function FaqSection() {
   return (
     <section
       id="faq"
-      className="py-16 sm:py-24 bg-white border-t border-zinc-200"
+      className="clay-faq border-t border-black/10 py-16 sm:py-24"
     >
       <Container size="narrow">
         <SectionHeading

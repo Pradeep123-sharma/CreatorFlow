@@ -9,6 +9,9 @@ import {
   ShieldCheck,
   Users,
   Webhook,
+  BadgeDollarSign,
+  CreditCard,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { DashboardShell } from '../../components/dashboard/DashboardShell'
 import { getCurrentUser, signOut } from '../../services/authService'
@@ -21,6 +24,9 @@ const navigationItems = [
   { id: 'webhooks', label: 'Webhook Events', href: '/admin/webhooks', icon: Webhook },
   { id: 'compliance', label: 'Compliance', href: '/admin/compliance', icon: ClipboardCheck },
   { id: 'audit-logs', label: 'Audit Logs', href: '/admin/audit-logs', icon: Activity },
+  { id: 'plans', label: 'Plans & Pricing', href: '/admin/plans', icon: BadgeDollarSign },
+  { id: 'payments', label: 'Payments', href: '/admin/payments', icon: CreditCard },
+  { id: 'settings', label: 'Account Settings', href: '/admin/settings', icon: SlidersHorizontal },
 ]
 
 function getActiveItem(pathname) {

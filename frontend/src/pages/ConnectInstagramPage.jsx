@@ -1,6 +1,7 @@
 import { ArrowUpRight, Camera, ShieldCheck } from 'lucide-react'
 import { BrandLogo } from '../components/ui/BrandLogo'
 import { beginInstagramOAuth } from '../services/instagramService'
+import { getPendingPlaybookId } from '../data/playbookTemplateStorage'
 
 const oauthErrors = {
   account_conflict: 'This Instagram account is already connected to another CreatorFlow user.',
@@ -19,7 +20,7 @@ export function ConnectInstagramPage() {
     : ''
 
   return (
-    <main className="paper-grid flex min-h-screen flex-col bg-[#F7F4EE] px-4 py-8 text-zinc-900 sm:px-6 sm:py-12">
+    <main className="clay-auth flex min-h-screen flex-col px-4 py-8 text-zinc-900 sm:px-6 sm:py-12">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between">
         <BrandLogo />
         <a
@@ -31,7 +32,7 @@ export function ConnectInstagramPage() {
       </header>
 
       <section className="flex flex-1 items-center justify-center py-12">
-        <div className="w-full max-w-lg rounded-3xl border border-zinc-200/80 bg-[#FAF9F6] p-7 text-center shadow-[0_24px_70px_rgba(24,24,27,0.09)] sm:p-10">
+        <div className="clay-auth-card w-full max-w-lg p-7 text-center sm:p-10">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800">
             <Camera className="h-7 w-7" />
           </div>
@@ -56,7 +57,10 @@ export function ConnectInstagramPage() {
             onClick={(event) => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
-              beginInstagramOAuth('/dashboard')
+              const destination = getPendingPlaybookId()
+                ? '/dashboard/automation-builder'
+                : '/dashboard'
+              beginInstagramOAuth(destination)
             }}
             className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-full border border-zinc-900 bg-zinc-900 px-6 py-3.5 text-sm font-semibold text-[#F7F4EE] shadow-sm transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
           >

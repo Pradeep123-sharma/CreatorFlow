@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   Activity,
@@ -10,6 +10,11 @@ import {
   RefreshCw,
   ShieldCheck,
   Settings2,
+  CreditCard,
+  ReceiptText,
+  BadgeDollarSign,
+  SlidersHorizontal,
+  BookOpen,
 } from 'lucide-react'
 import { DashboardShell } from '../components/dashboard/DashboardShell'
 import {
@@ -19,6 +24,7 @@ import {
   MessageTemplatesScreen,
   OverviewScreen,
 } from './dashboard/DashboardScreens'
+import { PredefinedTemplatesScreen } from './dashboard/PredefinedTemplatesScreen'
 import {
   AutomationBuilderScreen,
   AutomationListScreen,
@@ -50,13 +56,30 @@ import {
   loadWorkspace,
   saveWorkspace,
 } from '../dashboard/dashboardStorage'
+import { PLAYBOOKS } from '../data/landingData'
+import {
+  clearPendingPlaybook,
+  getPendingPlaybookId,
+} from '../data/playbookTemplateStorage'
+import {
+  MySubscriptionScreen,
+  PaymentHistoryScreen,
+  PlansPricingScreen,
+  SubscriptionExpiryReminder,
+} from './dashboard/BillingScreens'
+import { AccountSettingsScreen } from './dashboard/AccountSettingsScreen'
 
 const navigationItems = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'automations', label: 'Automations', icon: ListChecks },
   { id: 'accounts', label: 'Accounts', icon: Camera },
   { id: 'builder', label: 'Automation builder', icon: Settings2 },
+  { id: 'predefined-templates', label: 'Predefined Templates', icon: BookOpen },
   { id: 'activity', label: 'Activity logs', icon: Activity },
+  { id: 'plans', label: 'Plans & Pricing', icon: BadgeDollarSign },
+  { id: 'subscription', label: 'My Subscription', icon: CreditCard },
+  { id: 'payments', label: 'Payment History', icon: ReceiptText },
+  { id: 'settings', label: 'Account settings', icon: SlidersHorizontal },
 ]
 
 function getOAuthNotice() {
@@ -104,6 +127,7 @@ function createId() {
 }
 
 export function DashboardPage({ initialScreen = 'overview' }) {
+  const initialScreenOnMount = useRef(initialScreen)
   const [user, setUser] = useState(null)
   const [accounts, setAccounts] = useState([])
   const [summary, setSummary] = useState(null)
@@ -128,6 +152,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   const [activeScreen, setActiveScreen] = useState(initialScreen)
   const [editingAutomation, setEditingAutomation] = useState(null)
   const [builderInitialMessage, setBuilderInitialMessage] = useState('')
+  const [selectedPlaybook, setSelectedPlaybook] = useState(() => {
+    const pendingId = getPendingPlaybookId()
+    return PLAYBOOKS.find((playbook) => playbook.id === pendingId) || null
+  })
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingAutomations, setIsLoadingAutomations] = useState(true)
   const [automationError, setAutomationError] = useState('')
@@ -151,12 +179,18 @@ export function DashboardPage({ initialScreen = 'overview' }) {
   useEffect(() => {
     const handlePopState = () => {
       const screen = resolveDashboardScreen(window.location.pathname)
-      if (!screen) return
+      if (!screen) {
+        setSelectedPlaybook(null)
+        clearPendingPlaybook()
+        return
+      }
 
       setActiveScreen(screen)
       if (screen !== 'builder') {
         setEditingAutomation(null)
         setBuilderInitialMessage('')
+        setSelectedPlaybook(null)
+        clearPendingPlaybook()
       }
       setIsMobileMenuOpen(false)
     }
@@ -209,7 +243,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
         const result = await fetchDashboardData()
         if (cancelled) return
 
-        if (result.accounts.length === 0) {
+        if (
+          result.accounts.length === 0 &&
+          !['settings', 'predefined-templates'].includes(initialScreenOnMount.current)
+        ) {
           window.location.replace('/connect-instagram')
           return
         }
@@ -226,6 +263,24 @@ export function DashboardPage({ initialScreen = 'overview' }) {
           templates: savedWorkspace.templates,
           onboarding: savedWorkspace.onboarding,
         })
+        const pendingTemplateId = getPendingPlaybookId()
+        const pendingPlaybook = PLAYBOOKS.find(
+          (playbook) => playbook.id === pendingTemplateId,
+        )
+        if (pendingTemplateId && !pendingPlaybook) {
+          clearPendingPlaybook()
+        }
+        if (pendingPlaybook) {
+          setSelectedPlaybook(pendingPlaybook)
+          if (initialScreenOnMount.current !== 'builder') {
+            window.history.replaceState(
+              { dashboardScreen: 'builder' },
+              '',
+              getDashboardPath('builder'),
+            )
+            setActiveScreen('builder')
+          }
+        }
       } catch (loadError) {
         if (cancelled) return
         if (
@@ -328,6 +383,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     if (screen !== 'builder') {
       setEditingAutomation(null)
       setBuilderInitialMessage('')
+      if (activeScreen === 'builder' && selectedPlaybook) {
+        clearPendingPlaybook()
+        setSelectedPlaybook(null)
+      }
     }
     const path = getDashboardPath(screen)
     if (window.location.pathname !== path) {
@@ -339,9 +398,14 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     setSuccessMessage('')
   }
 
-  const openBuilder = (automation = null, initialMessage = '') => {
+  const openBuilder = (
+    automation = null,
+    initialMessage = '',
+    initialTemplate = null,
+  ) => {
     setEditingAutomation(automation)
     setBuilderInitialMessage(initialMessage)
+    setSelectedPlaybook(initialTemplate)
     navigate('builder')
   }
 
@@ -358,6 +422,8 @@ export function DashboardPage({ initialScreen = 'overview' }) {
       )
       setEditingAutomation(null)
       setBuilderInitialMessage('')
+      setSelectedPlaybook(null)
+      clearPendingPlaybook()
       navigate('automations')
       setSuccessMessage(
         editingAutomation ? 'Automation changes saved.' : 'Automation created.',
@@ -542,6 +608,10 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     openBuilder(null, template.message)
   }
 
+  const handleUsePlaybook = (playbook) => {
+    openBuilder(null, '', playbook)
+  }
+
   const startNewTemplate = () => {
     navigate('templates')
     window.setTimeout(() => {
@@ -588,7 +658,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
       case 'builder':
         return (
           <AutomationBuilderScreen
-            key={editingAutomation?.id || 'new-automation'}
+            key={editingAutomation?.id || selectedPlaybook?.id || 'new-automation'}
             automation={editingAutomation}
             accounts={accounts}
             templates={workspace.templates}
@@ -604,6 +674,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
               }
             }}
             initialMessage={builderInitialMessage}
+            initialTemplate={selectedPlaybook}
           />
         )
       case 'templates':
@@ -615,6 +686,8 @@ export function DashboardPage({ initialScreen = 'overview' }) {
             onUse={handleUseTemplate}
           />
         )
+      case 'predefined-templates':
+        return <PredefinedTemplatesScreen onUseTemplate={handleUsePlaybook} />
       case 'accounts':
         return (
           <AccountsScreen
@@ -646,6 +719,14 @@ export function DashboardPage({ initialScreen = 'overview' }) {
             onRetry={retryDeliveryHistory}
           />
         )
+      case 'plans':
+        return <PlansPricingScreen user={user} />
+      case 'subscription':
+        return <MySubscriptionScreen user={user} onNavigate={navigate} />
+      case 'payments':
+        return <PaymentHistoryScreen user={user} />
+      case 'settings':
+        return <AccountSettingsScreen />
       default:
         return (
           <OverviewScreen
@@ -744,6 +825,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
         </footer>
       }
     >
+      <SubscriptionExpiryReminder onNavigate={navigate} />
       {oauthNotice && (
         <div
           role={oauthNotice.type === 'error' ? 'alert' : 'status'}

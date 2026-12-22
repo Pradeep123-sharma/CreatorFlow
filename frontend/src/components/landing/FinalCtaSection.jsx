@@ -4,9 +4,9 @@ import { Container } from '../ui/Container'
 
 export function FinalCtaSection({ onOpenAuth }) {
   return (
-    <section id="cta" className="py-16 sm:py-24 bg-white">
+    <section id="cta" className="clay-cta py-16 sm:py-24">
       <Container>
-        <div className="rounded-[36px] bg-zinc-900 text-[#F7F4EE] px-6 py-14 sm:px-12 sm:py-20 text-center shadow-xl relative overflow-hidden">
+        <div className="clay-card relative overflow-hidden rounded-[36px] border border-black/10 bg-[#CB83E8] px-6 py-14 text-center text-[#0F0F12] sm:px-12 sm:py-20">
           <div className="max-w-2xl mx-auto space-y-6 relative z-10">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-xs font-medium text-emerald-300">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
@@ -34,7 +34,7 @@ export function FinalCtaSection({ onOpenAuth }) {
               </Button>
             </div>
 
-            <div className="pt-6 flex flex-wrap items-center justify-center gap-6 text-xs text-zinc-400">
+            <div className="pt-6 flex flex-wrap items-center justify-center gap-6 text-xs text-[#9e0202]">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                 Meta Tech Provider

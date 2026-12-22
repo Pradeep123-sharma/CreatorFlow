@@ -559,7 +559,7 @@ export function AutomationBuilderScreen({
       <PageHeading
         eyebrow="Configuration"
         title={automation ? 'Edit automation' : 'Build an automation'}
-        description="Set the trigger and reply. Your configuration is saved to this browser until backend automation support is available."
+        description="Set the trigger and reply."
         action={
           <SecondaryButton onClick={onCancel}>
             <ArrowLeft className="h-4 w-4" />
@@ -1043,12 +1043,7 @@ export function ActivityLogsScreen({
           </div>
         )}
       </Panel>
-      <p className="flex items-start gap-2 text-xs leading-5 text-zinc-500">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-        Delivery history is loaded from the backend's paginated
-        <code className="rounded bg-white px-1">/api/deliveries</code> endpoint.
-        Full raw webhook event history is not included in this response.
-      </p>
+      
     </div>
   )
 }

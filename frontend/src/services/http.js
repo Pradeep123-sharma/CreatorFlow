@@ -21,6 +21,22 @@ export class ApiError extends Error {
   }
 }
 
+function redirectOnUnauthorized(url, status) {
+  if (status !== 401 || typeof window === 'undefined') return
+  const requestPath = new URL(url, window.location.origin).pathname
+  if (requestPath === '/login') return
+
+  const currentPath = window.location.pathname
+  if (currentPath.startsWith('/admin')) {
+    if (currentPath !== '/admin/login') window.location.assign('/admin/login')
+    return
+  }
+  if (!/^\/(dashboard(?:\/|$)|connect-instagram$|instagram$)/.test(currentPath)) return
+
+  const destination = `${currentPath}${window.location.search}`
+  window.location.assign(`/login?${new URLSearchParams({ redirectTo: destination })}`)
+}
+
 export async function fetchJson(url, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -29,6 +45,7 @@ export async function fetchJson(url, options = {}) {
   })
 
   if (!response.ok) {
+    redirectOnUnauthorized(url, response.status)
     throw await getResponseError(response)
   }
 

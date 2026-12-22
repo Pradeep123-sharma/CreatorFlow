@@ -1,20 +1,13 @@
-import { useState } from 'react'
-import { ArrowRight, Check } from 'lucide-react'
+import { ArrowRight, Sparkles } from 'lucide-react'
 import { PLAYBOOKS } from '../../data/landingData'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Container } from '../ui/Container'
 import { SectionHeading } from '../ui/SectionHeading'
 
-export function PlaybooksSection({ onOpenAuth }) {
-  const [testedIds, setTestedIds] = useState({})
-
-  const toggleTest = (id) => {
-    setTestedIds((prev) => ({ ...prev, [id]: !prev[id] }))
-  }
-
+export function PlaybooksSection({ onUseTemplate }) {
   return (
-    <section id="playbooks" className="py-16 sm:py-24">
+    <section id="playbooks" className="clay-playbooks py-16 sm:py-24">
       <Container>
         <SectionHeading
           eyebrow="1-Click Playbooks"
@@ -26,7 +19,7 @@ export function PlaybooksSection({ onOpenAuth }) {
             <Button
               variant="primary"
               size="md"
-              onClick={() => onOpenAuth('signup')}
+              href="#playbook-cards"
             >
               Use Any Template Free
               <ArrowRight className="w-4 h-4" />
@@ -34,23 +27,22 @@ export function PlaybooksSection({ onOpenAuth }) {
           }
         />
 
-        <div className="mt-12 grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div id="playbook-cards" className="mt-12 grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {PLAYBOOKS.map((playbook) => {
-            const isTested = Boolean(testedIds[playbook.id])
             return (
               <article
                 key={playbook.id}
-                className="rounded-3xl bg-white border border-zinc-200 p-6 shadow-xs flex flex-col justify-between hover:border-zinc-400 transition-all"
+                className="clay-card flex flex-col justify-between rounded-[30px] border border-black/5 bg-white p-6 transition-transform hover:-translate-y-1"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <Badge tone={playbook.tone}>{playbook.tag}</Badge>
-                    <span className="font-mono text-[11px] font-semibold text-zinc-500">
-                      Trigger: {playbook.keyword}
+                    <span className="rounded-full bg-[#EDD0FA] px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#0F0F12]">
+                      {playbook.keyword}
                     </span>
                   </div>
 
-                  <h3 className="font-bold text-lg text-zinc-950 mt-4">
+                  <h3 className="mt-4 font-editorial text-2xl text-zinc-950">
                     {playbook.title}
                   </h3>
                   <p className="text-sm text-zinc-600 mt-1.5 leading-relaxed">
@@ -59,7 +51,7 @@ export function PlaybooksSection({ onOpenAuth }) {
                 </div>
 
                 {/* Cause-and-Effect Micro Card */}
-                <div className="mt-6 rounded-2xl bg-[#FAF9F6] border border-zinc-200/90 p-3.5 space-y-2.5">
+                <div className="clay-inset mt-6 space-y-2.5 rounded-[22px] border border-black/5 bg-[#F5EFF8] p-3.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-zinc-500">
                       <strong className="text-zinc-900">
@@ -72,34 +64,17 @@ export function PlaybooksSection({ onOpenAuth }) {
                     </span>
                   </div>
 
-                  <div className="rounded-xl bg-white border border-zinc-200 p-3">
+                  <div className="rounded-[18px] border border-black/5 bg-white p-3 shadow-[inset_3px_3px_8px_rgba(15,15,18,0.06),inset_-3px_-3px_8px_rgba(255,255,255,0.85)]">
                     <p className="text-xs font-bold text-zinc-950">
                       {playbook.dmHeadline}
                     </p>
                     <p className="text-[11px] text-zinc-500 mt-0.5">
                       {playbook.dmSub}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => toggleTest(playbook.id)}
-                      className={`mt-2.5 w-full py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                        isTested
-                          ? 'bg-emerald-700 text-white'
-                          : 'bg-zinc-900 text-[#F7F4EE] hover:bg-zinc-800'
-                      }`}
-                    >
-                      {isTested ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          Flow Preview Triggered
-                        </>
-                      ) : (
-                        <>
-                          {playbook.dmAction}
-                          <ArrowRight className="w-3 h-3" />
-                        </>
-                      )}
-                    </button>
+                    <div className="mt-2.5 flex items-center justify-center gap-1.5 rounded-full bg-[#D4FF3F] px-3 py-2 text-xs font-semibold text-[#0F0F12]">
+                      {playbook.dmAction}
+                      <ArrowRight className="w-3 h-3" />
+                    </div>
                   </div>
 
                   {playbook.disclosure && (
@@ -108,6 +83,16 @@ export function PlaybooksSection({ onOpenAuth }) {
                     </p>
                   )}
                 </div>
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => onUseTemplate(playbook)}
+                  className="mt-5 w-full"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Use This Template
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
               </article>
             )
           })}

@@ -6,7 +6,7 @@ import { HeroPhonePreview } from './HeroPhonePreview'
 
 export function HeroSection({ onOpenAuth }) {
   return (
-    <section className="relative py-12 sm:py-20 lg:py-24 overflow-hidden">
+    <section className="clay-hero relative overflow-hidden py-12 sm:py-20 lg:py-24">
       <Container>
         <div className="grid lg:grid-cols-12 gap-12 lg:gap-10 items-center">
           {/* Left Editorial Copy */}
@@ -15,9 +15,9 @@ export function HeroSection({ onOpenAuth }) {
               Meta Tech Provider &bull; Designed for Creators, Not Engineers
             </Badge>
 
-            <h1 className="font-editorial text-5xl sm:text-6xl lg:text-[72px] tracking-tight leading-[1.01] text-zinc-950 font-normal">
+            <h1 className="font-editorial text-5xl font-normal leading-[1.01] tracking-tight text-zinc-950 sm:text-6xl lg:text-[72px]">
               Instagram DMs that respond{' '}
-              <span className="italic text-emerald-700">automatically</span>.
+              <span className="clay-headline-mark italic text-emerald-700">automatically</span>.
             </h1>
 
             <p className="text-base sm:text-lg text-zinc-600 max-w-xl mx-auto lg:mx-0 leading-relaxed">
@@ -49,7 +49,7 @@ export function HeroSection({ onOpenAuth }) {
           </div>
 
           {/* Right Interactive iPhone DM Studio */}
-          <div className="lg:col-span-5">
+          <div className="clay-hero-visual lg:col-span-5">
             <HeroPhonePreview />
           </div>
         </div>

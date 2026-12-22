@@ -15,6 +15,7 @@ import {
   resetPassword,
   verifyEmailToken,
 } from '../services/authService'
+import { confirmEmailChange } from '../services/accountSettingsService'
 
 function PasswordRecoveryLayout({
   icon: Icon,
@@ -158,18 +159,23 @@ export function VerifyEmailPage() {
   useEffect(() => {
     let cancelled = false
     async function verify() {
-      const token = new URLSearchParams(window.location.search).get('token')
+      const query = new URLSearchParams(window.location.search)
+      const token = query.get('token')
+      const isEmailChange = query.get('mode') === 'email-change'
       if (!token) {
         setStatus('invalid')
         setMessage('This verification link is missing its token.')
         return
       }
       try {
-        const csrf = await getCsrfToken()
-        const result = await verifyEmailToken(token, csrf)
+        const result = isEmailChange
+          ? await confirmEmailChange(token)
+          : await verifyEmailToken(token, await getCsrfToken())
         if (!cancelled) {
           setStatus('verified')
-          setMessage(result.message || 'Email verified successfully. You can now log in.')
+          setMessage(result.message || (isEmailChange
+            ? 'Your email address has been updated. Please log in with your new email.'
+            : 'Email verified successfully. You can now log in.'))
         }
       } catch (verifyError) {
         if (cancelled) return
@@ -184,8 +190,10 @@ export function VerifyEmailPage() {
   return (
     <PasswordRecoveryLayout
       icon={ShieldCheck}
-      eyebrow="Email verification"
-      title={status === 'verified' ? 'Email verified' : status === 'loading' ? 'Verifying email' : 'Link unavailable'}
+      eyebrow={new URLSearchParams(window.location.search).get('mode') === 'email-change' ? 'Email change verification' : 'Email verification'}
+      title={new URLSearchParams(window.location.search).get('mode') === 'email-change'
+        ? status === 'verified' ? 'Email updated' : status === 'loading' ? 'Verifying email' : 'Link unavailable'
+        : status === 'verified' ? 'Email verified' : status === 'loading' ? 'Verifying email' : 'Link unavailable'}
       description={message}
     >
       {status === 'verified' ? (

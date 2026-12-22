@@ -2,6 +2,8 @@ export const NAV_ITEMS = [
   { label: 'Triggers', href: '#triggers' },
   { label: 'Playbooks', href: '#playbooks' },
   { label: 'FAQ', href: '#faq' },
+  { label: 'Pricing', href: '#pricing'},
+  { label: 'Contact', href: '#contact' },
 ]
 
 export const HERO_SCENARIOS = [
@@ -120,6 +122,10 @@ export const PLAYBOOKS = [
     tag: 'Publishing',
     tone: 'emerald',
     keyword: 'LINK',
+    defaultKeyword: 'LINK',
+    triggerType: 'COMMENT_KEYWORD',
+    matchType: 'CONTAINS',
+    name: 'Send links directly in DMs',
     title: 'Send links directly in DMs',
     description:
       'Replace “check my link in bio” drop-off with a curated card sent straight to their primary inbox.',
@@ -128,12 +134,27 @@ export const PLAYBOOKS = [
     dmHeadline: 'Autumn Studio Gear List',
     dmSub: 'Camera, mic & lighting breakdown',
     dmAction: 'Open Gear Guide',
+    replyMessage:
+      'Thanks for asking! I put together my favorite studio gear and the details are here for you.',
+    dmCardTemplateType: 'GENERIC',
+    dmCardTitle: 'Autumn Studio Gear List',
+    dmCardSubtitle: 'Camera, mic & lighting breakdown',
+    buttonText: 'Open Gear Guide',
+    destinationUrl: 'https://example.com/creator-gear-guide',
+    dmCardActive: true,
+    active: true,
+    priority: 100,
+    followGateEnabled: false,
   },
   {
     id: 'resources',
     tag: 'Resources',
     tone: 'amber',
     keyword: 'GUIDE',
+    defaultKeyword: 'GUIDE',
+    triggerType: 'COMMENT_KEYWORD',
+    matchType: 'CONTAINS',
+    name: 'Share a resource in DMs',
     title: 'Share a resource in DMs',
     description:
       'Send a guide or useful resource from a comment-triggered conversation.',
@@ -142,12 +163,27 @@ export const PLAYBOOKS = [
     dmHeadline: 'Your free creator guide',
     dmSub: 'Delivered directly in Instagram',
     dmAction: 'Open Resource',
+    replyMessage:
+      'Absolutely! Here is the creator guide you asked for. I hope it gives you a useful place to start.',
+    dmCardTemplateType: 'GENERIC',
+    dmCardTitle: 'Your free creator guide',
+    dmCardSubtitle: 'A practical resource for your next big idea',
+    buttonText: 'Open Resource',
+    destinationUrl: 'https://example.com/creator-guide',
+    dmCardActive: true,
+    active: true,
+    priority: 100,
+    followGateEnabled: false,
   },
   {
     id: 'keywords',
     tag: 'DM replies',
     tone: 'rose',
     keyword: 'PRICE',
+    defaultKeyword: 'PRICE',
+    triggerType: 'COMMENT_KEYWORD',
+    matchType: 'CONTAINS',
+    name: 'Answer keyword questions',
     title: 'Answer keyword questions',
     description:
       'Use a matching keyword to send consistent information about your offer or service.',
@@ -156,6 +192,17 @@ export const PLAYBOOKS = [
     dmHeadline: 'Here is the product information',
     dmSub: 'Your configured DM reply',
     dmAction: 'View Details',
+    replyMessage:
+      'Thanks for your interest! You can find the offer details, current pricing, and next steps at the link below.',
+    dmCardTemplateType: 'GENERIC',
+    dmCardTitle: 'Product & service details',
+    dmCardSubtitle: 'Pricing, options & how to get started',
+    buttonText: 'View Details',
+    destinationUrl: 'https://example.com/product-details',
+    dmCardActive: true,
+    active: true,
+    priority: 100,
+    followGateEnabled: false,
   },
 ]
 
@@ -445,21 +492,21 @@ export const FAQ_ITEMS = [
     answer:
       'Influexa focuses on a focused Instagram workflow: connect an account, create a comment or DM keyword rule, and review successful deliveries.',
   },
-  {
-    question: 'Can I collect email addresses directly inside Instagram DMs?',
-    answer:
-      'Email capture is not currently available in the Influexa product.',
-  },
+  // {
+  //   question: 'Can I collect email addresses directly inside Instagram DMs?',
+  //   answer:
+  //     'Email capture is not currently available in the Influexa product.',
+  // },
   {
     question: 'Will automated replies look robotic or spammy?',
     answer:
       'No. You write every message in your own voice, optionally add a warm opening greeting, and rotate up to 5 different public comment replies. DMs are only sent to people who actively commented on or messaged your content.',
   },
-  {
-    question: 'What is Rewind and when should I use it?',
-    answer:
-      'Rewind and retroactive delivery are not currently available.',
-  },
+  // {
+  //   question: 'What is Rewind and when should I use it?',
+  //   answer:
+  //     'Rewind and retroactive delivery are not currently available.',
+  // },
   {
     question: 'Which Instagram account types are supported?',
     answer:

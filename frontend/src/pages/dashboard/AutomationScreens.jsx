@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AtSign,
   CheckCircle2,
@@ -23,11 +23,12 @@ import {
   StatusBadge,
   Toggle,
 } from '../../components/dashboard/DashboardPrimitives'
+import { getMySubscription } from '../../services/subscriptionService'
 
 const fieldClass =
   'w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10 disabled:cursor-not-allowed disabled:bg-zinc-50'
 
-function makeInitialForm(automation, accounts, initialMessage) {
+function makeInitialForm(automation, accounts, initialMessage, initialTemplate) {
   if (automation) {
     const mediaIds = automation.mediaIds?.length
       ? automation.mediaIds
@@ -37,14 +38,14 @@ function makeInitialForm(automation, accounts, initialMessage) {
     const keywords = automation.keywords?.length
       ? automation.keywords.map(({ keyword, matchType }) => ({
           keyword: keyword || '',
-          matchType: matchType || automation.matchType || 'EXACT',
+          matchType: matchType || automation.matchType || 'CONTAINS',
         }))
       : automation.keyword
         ? [{
             keyword: automation.keyword,
-            matchType: automation.matchType || 'EXACT',
+            matchType: automation.matchType || 'CONTAINS',
           }]
-        : [{ keyword: '', matchType: automation.matchType || 'EXACT' }]
+        : [{ keyword: '', matchType: automation.matchType || 'CONTAINS' }]
     const replyVariants = automation.replyVariants?.length
       ? automation.replyVariants.map((variant, index) => ({
           replyMessage: variant.replyMessage || '',
@@ -66,7 +67,7 @@ function makeInitialForm(automation, accounts, initialMessage) {
       mediaIds,
       keywords,
       commentText: '',
-      matchType: automation.matchType || 'EXACT',
+      matchType: automation.matchType || 'CONTAINS',
       publicReplies: automation.publicReplies?.map((reply) => ({
         replyMessage: reply.replyMessage || '',
         position: reply.position,
@@ -98,13 +99,13 @@ function makeInitialForm(automation, accounts, initialMessage) {
     }
   }
 
-  return {
+  const defaultForm = {
     instagramAccountId: accounts[0] ? String(accounts[0].id) : '',
     name: '',
     mediaIds: [],
-    keywords: [{ keyword: '', matchType: 'EXACT' }],
+    keywords: [{ keyword: '', matchType: 'CONTAINS' }],
     commentText: '',
-    matchType: 'EXACT',
+    matchType: 'CONTAINS',
     publicReplies: [],
     replyVariants: [{ replyMessage: initialMessage || '', weight: 1, position: 0, active: true }],
     replyMessage: initialMessage || '',
@@ -123,6 +124,40 @@ function makeInitialForm(automation, accounts, initialMessage) {
     followGateDoneButtonTitle: 'I followed',
     active: true,
     priority: 100,
+  }
+
+  if (!initialTemplate) return defaultForm
+
+  return {
+    ...defaultForm,
+    name: initialTemplate.name,
+    keywords: [{
+      keyword: initialTemplate.defaultKeyword,
+      matchType: initialTemplate.matchType,
+    }],
+    commentText: initialTemplate.commentText,
+    replyMessage: initialTemplate.replyMessage,
+    replyVariants: [{
+      replyMessage: initialTemplate.replyMessage,
+      weight: 1,
+      position: 0,
+      active: true,
+    }],
+    dmCardTemplateType: initialTemplate.dmCardTemplateType,
+    dmCardTitle: initialTemplate.dmCardTitle,
+    dmCardSubtitle: initialTemplate.dmCardSubtitle,
+    dmCardActive: initialTemplate.dmCardActive,
+    dmCardButtons: [{
+      buttonType: 'WEB_URL',
+      title: initialTemplate.buttonText,
+      url: initialTemplate.destinationUrl,
+      payload: '',
+      position: 0,
+    }],
+    isLinkEnabled: true,
+    active: initialTemplate.active,
+    priority: initialTemplate.priority,
+    followGateEnabled: initialTemplate.followGateEnabled,
   }
 }
 
@@ -159,14 +194,20 @@ export function AutomationBuilderScreen({
   onDelete,
   onCreateTemplate,
   initialMessage = '',
+  initialTemplate = null,
 }) {
   const [form, setForm] = useState(() =>
-    makeInitialForm(automation, accounts, initialMessage),
+    makeInitialForm(automation, accounts, initialMessage, initialTemplate),
   )
   const [activeReplyIndex, setActiveReplyIndex] = useState(0)
   const [formError, setFormError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [hasActiveSubscription, setHasActiveSubscription] = useState(false)
+  const [isCheckingSubscription, setIsCheckingSubscription] = useState(true)
+  const [subscriptionError, setSubscriptionError] = useState('')
+  const [toastMessage, setToastMessage] = useState('')
+  const submissionGuard = useRef(false)
   const account = accounts.find(
     (item) => String(item.id) === form.instagramAccountId,
   )
@@ -231,6 +272,51 @@ export function AutomationBuilderScreen({
   const updateForm = (field, value) =>
     setForm((current) => ({ ...current, [field]: value }))
 
+  useEffect(() => {
+    let active = true
+    getMySubscription()
+      .then((subscription) => {
+        if (!active) return
+        setHasActiveSubscription(
+          subscription?.status === 'AVAILABLE' && Boolean(subscription.subscription),
+        )
+      })
+      .catch((error) => {
+        if (!active) return
+        setSubscriptionError(error.message)
+      })
+      .finally(() => {
+        if (active) setIsCheckingSubscription(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!toastMessage) return undefined
+    const timer = window.setTimeout(() => setToastMessage(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [toastMessage])
+
+  const handleFollowGateChange = (enabled) => {
+    if (!enabled) {
+      updateForm('followGateEnabled', false)
+      return
+    }
+    if (isCheckingSubscription) return
+    if (subscriptionError) {
+      setToastMessage(`Unable to verify your subscription: ${subscriptionError}`)
+      return
+    }
+    if (!hasActiveSubscription) {
+      setToastMessage('You have to purchase a plan to activate this feature.')
+      return
+    }
+    updateForm('followGateEnabled', true)
+  }
+
   const addPublicReply = () => {
     setForm((current) => ({
       ...current,
@@ -262,6 +348,7 @@ export function AutomationBuilderScreen({
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (submissionGuard.current) return
     setFormError('')
 
     if (!account) {
@@ -333,6 +420,7 @@ export function AutomationBuilderScreen({
       return
     }
 
+    submissionGuard.current = true
     setIsSaving(true)
     const dmCard = form.isLinkEnabled
       ? {
@@ -365,37 +453,42 @@ export function AutomationBuilderScreen({
         active: reply.active !== false,
       }))
 
-    const saved = await onSave({
-      instagramAccountId: Number(form.instagramAccountId),
-      name: form.name.trim(),
-      keyword: keywords[0].keyword,
-      matchType: keywords[0].matchType,
-      keywords,
-      mediaId: form.mediaIds.length === 1 ? form.mediaIds[0] : null,
-      mediaIds: form.mediaIds,
-      replyMessage: activeReplyVariants[0]?.replyMessage.trim() || null,
-      replyVariants: form.replyVariants
-        .filter((variant) => variant.replyMessage.trim())
-        .map((variant, position) => ({
-          replyMessage: variant.replyMessage.trim(),
-          weight: Number(variant.weight) || 1,
-          position,
-          active: variant.active !== false,
-        })),
-      publicReplies,
-      dmCard,
-      active: form.active,
-      priority: Number(form.priority),
-      followGateEnabled: form.followGateEnabled,
-      followGateMessage: form.followGateEnabled ? form.followGateMessage.trim() : null,
-      followGateFollowButtonTitle: form.followGateEnabled
-        ? form.followGateFollowButtonTitle.trim()
-        : null,
-      followGateDoneButtonTitle: form.followGateEnabled
-        ? form.followGateDoneButtonTitle.trim()
-        : null,
-    })
-    setIsSaving(false)
+    let saved
+    try {
+      saved = await onSave({
+        instagramAccountId: Number(form.instagramAccountId),
+        name: form.name.trim(),
+        keyword: keywords[0].keyword,
+        matchType: keywords[0].matchType,
+        keywords,
+        mediaId: form.mediaIds.length === 1 ? form.mediaIds[0] : null,
+        mediaIds: form.mediaIds,
+        replyMessage: activeReplyVariants[0]?.replyMessage.trim() || null,
+        replyVariants: form.replyVariants
+          .filter((variant) => variant.replyMessage.trim())
+          .map((variant, position) => ({
+            replyMessage: variant.replyMessage.trim(),
+            weight: Number(variant.weight) || 1,
+            position,
+            active: variant.active !== false,
+          })),
+        publicReplies,
+        dmCard,
+        active: form.active,
+        priority: Number(form.priority),
+        followGateEnabled: form.followGateEnabled,
+        followGateMessage: form.followGateEnabled ? form.followGateMessage.trim() : null,
+        followGateFollowButtonTitle: form.followGateEnabled
+          ? form.followGateFollowButtonTitle.trim()
+          : null,
+        followGateDoneButtonTitle: form.followGateEnabled
+          ? form.followGateDoneButtonTitle.trim()
+          : null,
+      })
+    } finally {
+      submissionGuard.current = false
+      setIsSaving(false)
+    }
     if (!saved) setFormError('The automation could not be saved. Review the error above and try again.')
   }
 
@@ -411,9 +504,11 @@ export function AutomationBuilderScreen({
   return (
     <div className="space-y-7">
       <PageHeading
-        eyebrow="Automation builder · 7 steps"
+        eyebrow="Automation builder · 8 steps"
         title={automation ? 'Edit automation' : 'Build an Auto-DM'}
-        description="Configure a supported comment keyword rule and preview the private reply as you work."
+        description={initialTemplate
+          ? 'Your playbook is a draft. Review and edit every detail before creating the automation.'
+          : 'Configure a supported comment keyword rule and preview the private reply as you work.'}
         action={
           <SecondaryButton onClick={onCancel}>
             <span aria-hidden="true">←</span>
@@ -421,6 +516,23 @@ export function AutomationBuilderScreen({
           </SecondaryButton>
         }
       />
+
+      {toastMessage && (
+        <div
+          role="alert"
+          className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-lg"
+        >
+          {toastMessage}
+        </div>
+      )}
+
+      {initialTemplate && (
+        <Panel
+          title={`Playbook draft · ${initialTemplate.title}`}
+          description="Nothing has been created yet. Choose the Instagram content, review the keyword and message, replace the example destination URL with your own, then confirm with Create Automation."
+          className="border-[#CB83E8]/40 bg-[#EDD0FA]/60"
+        />
+      )}
 
       {accounts.length === 0 ? (
         <EmptyState
@@ -574,8 +686,8 @@ export function AutomationBuilderScreen({
                       }))}
                       className={fieldClass}
                     >
-                      <option value="EXACT">Exact</option>
                       <option value="CONTAINS">Contains</option>
+                      <option value="EXACT">Exact</option>
                     </select>
                     <button
                       type="button"
@@ -596,7 +708,7 @@ export function AutomationBuilderScreen({
                 <Field
                   label="Example comment"
                   htmlFor="rule-preview-comment"
-                  hint="Preview-only text. It is not sent to the backend."
+                  hint="Preview-only text."
                 >
                   <input
                     id="rule-preview-comment"
@@ -673,9 +785,9 @@ export function AutomationBuilderScreen({
             </Panel>
 
             <Panel
-              title="Step 5 · Automated DM"
+              title="Step 6 · Automated DM"
               description="Add up to 20 rotating private replies, or include an optional DM card."
-              action={
+              /* action={
                 onCreateTemplate && (
                   <button
                     type="button"
@@ -685,7 +797,7 @@ export function AutomationBuilderScreen({
                     Manage templates
                   </button>
                 )
-              }
+              } */
             >
               {templates.length > 0 && (
                 <Field label="Use a saved reply" htmlFor="rule-template">
@@ -823,7 +935,7 @@ export function AutomationBuilderScreen({
               <button
                 type="button"
                 onClick={() => updateForm('isLinkEnabled', !form.isLinkEnabled)}
-                className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950"
+                className="mt-4 ml-4 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950"
               >
                 {form.isLinkEnabled ? (
                   <>
@@ -1029,7 +1141,7 @@ export function AutomationBuilderScreen({
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-sm font-semibold text-zinc-900">
-                      Step 6 · Follow-to-Unlock
+                      Step 7 · Follow-to-Unlock
                     </p>
                     <p className="mt-1 text-xs leading-5 text-zinc-500">
                       Settings are saved with this rule. The backend performs the follower check.
@@ -1037,7 +1149,8 @@ export function AutomationBuilderScreen({
                   </div>
                   <Toggle
                     checked={form.followGateEnabled}
-                    onChange={(enabled) => updateForm('followGateEnabled', enabled)}
+                    onChange={handleFollowGateChange}
+                    disabled={isCheckingSubscription}
                     label="Enable Follow-to-Unlock"
                   />
                 </div>
@@ -1091,7 +1204,7 @@ export function AutomationBuilderScreen({
               </div>
             </Panel>
 
-            <Panel title="Step 7 · Review and save">
+            <Panel title="Step 8 · Review and save">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <label
@@ -1156,7 +1269,7 @@ export function AutomationBuilderScreen({
                   ? 'Saving…'
                   : automation
                     ? 'Save changes'
-                    : 'Save automation'}
+                    : 'Create Automation'}
               </PrimaryButton>
             </div>
           </form>

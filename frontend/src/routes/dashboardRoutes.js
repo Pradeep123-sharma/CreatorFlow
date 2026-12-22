@@ -3,8 +3,13 @@ const dashboardSegments = {
   automations: 'automation',
   accounts: 'accounts',
   builder: 'automation-builder',
+  'predefined-templates': 'predefined-templates',
   templates: 'templates',
   activity: 'activity',
+  plans: 'plans',
+  subscription: 'subscription',
+  payments: 'payments',
+  settings: 'settings',
 }
 
 const screensBySegment = Object.fromEntries(

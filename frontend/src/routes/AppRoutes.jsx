@@ -26,6 +26,9 @@ import { AdminWebhooks } from '../admin/pages/AdminWebhooks'
 import { AdminCompliance } from '../admin/pages/AdminCompliance'
 import { AdminAuditLogs } from '../admin/pages/AdminAuditLogs'
 import { InstagramOAuthCallback } from '../pages/InstagramOAuthCallback'
+import { AdminPlans } from '../admin/pages/AdminPlans'
+import { AdminPayments } from '../admin/pages/AdminPayments'
+import { AccountSettingsScreen } from '../pages/dashboard/AccountSettingsScreen'
 
 export function AppRoutes() {
   const [pathname, setPathname] = useState(window.location.pathname)
@@ -38,11 +41,13 @@ export function AppRoutes() {
 
   const path = pathname.replace(/\/+$/, '') || '/'
   const dashboardScreen = resolveDashboardScreen(path)
+  const redirectTo = new URLSearchParams(window.location.search).get('redirectTo')
+    || '/dashboard'
 
   if (path === '/') return <LandingPage />
-  if (path === '/login') return <AuthPage mode="login" />
+  if (path === '/login') return <AuthPage mode="login" redirectTo={redirectTo} />
   if (path === '/admin/login') return <AuthPage mode="login" redirectTo="/admin" />
-  if (path === '/register') return <AuthPage mode="register" />
+  if (path === '/register') return <AuthPage mode="register" redirectTo={redirectTo} />
   if (path === '/forgot-password') return <ForgotPasswordPage />
   if (path === '/reset-password') return <ResetPasswordPage />
   if (path === '/verify-email') return <VerifyEmailPage />
@@ -65,6 +70,9 @@ export function AppRoutes() {
       '/admin/webhooks': AdminWebhooks,
       '/admin/compliance': AdminCompliance,
       '/admin/audit-logs': AdminAuditLogs,
+      '/admin/plans': AdminPlans,
+      '/admin/payments': AdminPayments,
+      '/admin/settings': AccountSettingsScreen,
     }
     const AdminPage = adminPages[path]
     if (AdminPage) {
