@@ -25,6 +25,7 @@ export function PlaybooksSection({ onUseTemplate }) {
               <ArrowRight className="w-4 h-4" />
             </Button>
           }
+          highlightClassName=''
         />
 
         <div id="playbook-cards" className="mt-12 grid md:grid-cols-2 lg:grid-cols-3 gap-6">

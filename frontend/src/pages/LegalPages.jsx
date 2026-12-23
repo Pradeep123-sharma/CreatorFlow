@@ -25,21 +25,31 @@ function LegalPage({ kind, children }) {
   }, [metadata])
 
   return (
-    <div className="min-h-screen bg-[#F7F4EE] text-zinc-900">
-      <header className="border-b border-zinc-200 bg-white/70">
-        <Container className="py-5">
-          <a href="/" aria-label="Influexa home"><BrandLogo /></a>
-        </Container>
-      </header>
-      <main className="py-12 sm:py-16">
-        <Container>
-          <article className="mx-auto max-w-3xl rounded-3xl border border-zinc-200 bg-white px-6 py-8 shadow-sm sm:px-10 sm:py-12">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">{metadata.eyebrow}</p>
-            <h1 className="mt-3 font-editorial text-4xl text-zinc-950 sm:text-5xl">{metadata.title}</h1>
-            <div className="mt-8 space-y-8 text-[15px] leading-7 text-zinc-700">{children}</div>
-          </article>
-        </Container>
-      </main>
+    <div className="clay-auth relative isolate min-h-screen overflow-hidden text-zinc-900">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <span className="clay-auth-orb absolute -top-6 left-1/4 h-28 w-28 rounded-full bg-[#D4FF3F]/90 opacity-80" />
+        <span className="clay-auth-orb absolute bottom-10 -left-10 h-36 w-36 rounded-full bg-[#FF7D72]/90 opacity-85" />
+        <span className="clay-auth-orb absolute right-8 top-1/3 h-24 w-24 rounded-full bg-[#EDD0FA]/95 opacity-80" />
+      </div>
+      <div className="relative z-10">
+        <header className="border-b border-black/5 bg-white/40 backdrop-blur-xl">
+          <Container className="flex items-center justify-between py-5">
+            <BrandLogo />
+            <a href="/" className="clay-pill rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-[#E5FF8A]">
+              Back to home
+            </a>
+          </Container>
+        </header>
+        <main className="py-12 sm:py-16">
+          <Container>
+            <article className="clay-auth-card mx-auto max-w-3xl p-6 sm:p-10 sm:py-12">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">{metadata.eyebrow}</p>
+              <h1 className="mt-3 font-editorial text-4xl text-zinc-950 sm:text-5xl">{metadata.title}</h1>
+              <div className="mt-8 space-y-8 text-[15px] leading-7 text-zinc-700">{children}</div>
+            </article>
+          </Container>
+        </main>
+      </div>
     </div>
   )
 }

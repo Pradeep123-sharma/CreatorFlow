@@ -3,55 +3,155 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Container } from '../ui/Container'
 import { HeroPhonePreview } from './HeroPhonePreview'
+import hero_image from '../../assets/hero_image.jpg'
 
 export function HeroSection({ onOpenAuth }) {
   return (
-    <section className="clay-hero relative overflow-hidden py-12 sm:py-20 lg:py-24">
+    <section className="clay-hero relative overflow-hidden py-12 sm:py-16 lg:py-20">
       <Container>
-        <div className="grid lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-          {/* Left Editorial Copy */}
-          <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
+        <div className="
+          grid grid-cols-1
+          items-center
+          gap-10
+          lg:grid-cols-12
+          lg:gap-8
+        ">
+
+          {/* LEFT: HERO CONTENT */}
+          <div className="
+            flex flex-col items-center
+            space-y-5
+            text-center
+            lg:col-span-7
+            lg:items-start
+            lg:text-left
+          ">
+
+            {/* TOP BADGE */}
             <Badge tone="neutral" dot>
-              Meta Tech Provider &bull; Designed for Creators, Not Engineers
+              Meta Tech Provider • Designed for Creators, Not Engineers
             </Badge>
 
-            <h1 className="font-editorial text-5xl font-normal leading-[1.01] tracking-tight text-zinc-950 sm:text-6xl lg:text-[72px]">
-              Instagram DMs that respond{' '}
-              <span className="clay-headline-mark italic text-emerald-700">automatically</span>.
+            {/* MAIN HEADING */}
+            <h1 className="
+              font-editorial
+              max-w-2xl
+              text-4xl
+              font-normal
+              leading-[1.08]
+              tracking-tight
+              text-zinc-950
+              sm:text-5xl
+              lg:text-[64px]
+              xl:text-[72px]
+            ">
+              Instagram DMs
+              <br />
+              that respond
+              <br />
+              <span className="clay-headline-mark italic">
+                automatically
+              </span>.
             </h1>
 
-            <p className="text-base sm:text-lg text-zinc-600 max-w-xl mx-auto lg:mx-0 leading-relaxed">
+            {/* DESCRIPTION */}
+            <p className="
+              max-w-xl
+              text-sm
+              leading-relaxed
+              text-zinc-800
+              sm:text-base
+              lg:text-lg
+            ">
               Connect your Instagram account and create keyword-based DM replies
               for your posts. Start a simple automation without complex flowcharts.
             </p>
 
-            <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start pt-1">
+            {/* CTA BUTTONS */}
+            <div className="
+              flex w-full
+              flex-col
+              gap-3
+              pt-1
+              sm:w-auto
+              sm:flex-row
+            ">
               <Button
                 variant="primary"
                 size="lg"
                 onClick={() => onOpenAuth('signup')}
               >
                 Connect Instagram Free
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="h-4 w-4" />
               </Button>
-              <Button variant="secondary" size="lg" href="#playbooks">
+
+              <Button
+                variant="secondary"
+                size="lg"
+                href="#playbooks"
+              >
                 Explore 1-Click Playbooks
               </Button>
             </div>
 
-            {/* Trust Strip */}
-            <div className="pt-5 border-t border-zinc-200/80 flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-3 text-xs text-zinc-600 font-medium">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+            {/* DECORATIVE IMAGE + TRUST BADGE */}
+            <div className="
+              flex flex-col
+              items-center
+              gap-4
+              pt-3
+              sm:flex-row
+              sm:gap-5
+              lg:items-center
+            ">
+
+              {/* EXISTING DOWNLOADED IMAGE */}
+              <div className="
+                flex h-[92px] w-[142px]
+                shrink-0 items-center justify-center
+                overflow-hidden
+                rounded-[10px]
+                border-[5px] border-white/70
+                bg-[#EDD0FA]/70
+                shadow-[0_12px_22px_rgba(15,15,18,0.16),inset_3px_3px_8px_rgba(255,255,255,0.6)]
+                sm:h-[100px] sm:w-[150px]
+              ">
+                <img
+                  src={hero_image}
+                  alt="Instagram DM automation illustration"
+                  className="h-full w-full object-contain p-2"
+                  loading="eager"
+                />
+              </div>
+
+              {/* META TRUST BADGE */}
+              <div className="
+                inline-flex items-center gap-2
+                rounded-full
+                border border-white/60
+                bg-[#EDD0FA]
+                px-4 py-2.5
+                text-xs font-semibold
+                text-zinc-950
+                shadow-[0_8px_16px_rgba(15,15,18,0.12),inset_2px_2px_5px_rgba(255,255,255,0.65)]
+              ">
+                <ShieldCheck className="h-3.5 w-3.5 text-red-600" />
                 Official Meta Graph API
-              </span>
+              </div>
+
             </div>
           </div>
 
-          {/* Right Interactive iPhone DM Studio */}
-          <div className="clay-hero-visual lg:col-span-5">
+          {/* RIGHT: INTERACTIVE PHONE PREVIEW */}
+          <div className="
+            clay-hero-visual
+            flex justify-center
+            lg:col-span-5
+            lg:justify-end
+          ">
             <HeroPhonePreview />
           </div>
+
         </div>
       </Container>
     </section>

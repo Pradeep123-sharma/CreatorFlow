@@ -25,43 +25,50 @@ function PasswordRecoveryLayout({
   children,
 }) {
   return (
-    <main className="paper-grid flex min-h-screen flex-col bg-[#F7F4EE] px-4 py-8 text-zinc-900 sm:px-6 sm:py-12">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between">
-        <BrandLogo />
-        <a
-          href="/login"
-          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-950"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to log in
-        </a>
-      </header>
+    <main className="clay-auth relative isolate flex min-h-screen flex-col overflow-hidden px-4 py-6 text-zinc-900 sm:px-6 sm:py-8">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <span className="clay-auth-orb absolute -top-6 left-1/4 h-28 w-28 rounded-full bg-[#D4FF3F]/90 opacity-80" />
+        <span className="clay-auth-orb absolute bottom-10 -left-10 h-36 w-36 rounded-full bg-[#FF7D72]/90 opacity-85" />
+        <span className="clay-auth-orb absolute right-8 top-1/3 h-24 w-24 rounded-full bg-[#EDD0FA]/95 opacity-80" />
+      </div>
+      <div className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-7xl flex-col">
+        <header className="flex items-center justify-between">
+          <BrandLogo />
+          <a
+            href="/login"
+            className="clay-pill inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-[#E5FF8A]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to log in
+          </a>
+        </header>
 
-      <section className="flex flex-1 items-center justify-center py-12">
-        <div className="w-full max-w-md rounded-3xl border border-zinc-200/80 bg-[#FAF9F6] p-6 shadow-[0_24px_70px_rgba(24,24,27,0.09)] sm:p-9">
-          <div className="mb-7">
-            <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-800/10 bg-emerald-50 text-emerald-800">
-              <Icon className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
-              {eyebrow}
-            </p>
-            <h1 className="mt-2 font-editorial text-3xl text-zinc-950 sm:text-4xl">
-              {title}
-            </h1>
-            <p className="mt-3 text-sm leading-6 text-zinc-600">
-              {description}
-            </p>
+        <section className="flex flex-1 items-center justify-center py-10 sm:py-12">
+          <div className="clay-auth-card w-full max-w-md p-6 sm:p-9">
+            <div className="mb-7">
+              <span className="clay-card mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#D4FF3F] text-zinc-950">
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-zinc-700">
+                {eyebrow}
+              </p>
+              <h1 className="mt-2 font-editorial text-3xl text-zinc-950 sm:text-4xl">
+                {title}
+              </h1>
+              <p className="mt-3 text-sm leading-6 text-zinc-600">
+                {description}
+              </p>
+            </div>
+
+            {children}
           </div>
+        </section>
 
-          {children}
-        </div>
-      </section>
-
-      <footer className="flex items-center justify-center gap-2 text-xs text-zinc-500">
-        <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
-        Your account security matters to us.
-      </footer>
+        <footer className="flex items-center justify-center gap-2 pt-5 text-xs text-zinc-700">
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+          Your account security matters to us.
+        </footer>
+      </div>
     </main>
   )
 }

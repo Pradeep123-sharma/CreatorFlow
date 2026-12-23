@@ -163,7 +163,7 @@ export function OverviewScreen({
             <span className="ml-2 text-sm font-medium text-zinc-500">successful DMs</span>
           </p>
           <p className="text-[11px] text-zinc-500">
-            Account share · monthly quota not provided by the API
+            Account share
           </p>
         </div>
         {accountUsage.length > 0 && (
@@ -628,7 +628,7 @@ export function AutomationBuilderScreen({
 
         <Panel
           title="Write the reply"
-          description="Choose a saved template or write a message for this automation."
+          description="Write a message for this automation."
           action={
             <button
               type="button"

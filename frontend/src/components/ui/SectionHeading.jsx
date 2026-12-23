@@ -6,6 +6,7 @@ export function SectionHeading({
   align = 'center',
   action,
   className = '',
+  highlightClassName= '',
 }) {
   const isCenter = align === 'center'
 
@@ -26,7 +27,7 @@ export function SectionHeading({
         <h2 className="font-editorial text-3xl sm:text-5xl tracking-tight leading-[1.06] text-zinc-950 font-normal">
           {title}{' '}
           {highlight && (
-            <span className="italic text-emerald-700">{highlight}</span>
+            <span className={`italic ${highlightClassName}`}>{highlight}</span>
           )}
         </h2>
         {description && (
