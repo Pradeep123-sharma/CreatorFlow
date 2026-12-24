@@ -5,7 +5,6 @@ import {
   Clock3,
   Edit3,
   MessageCircle,
-  MessageSquareText,
   Plus,
   Search,
   Trash2,
@@ -602,7 +601,7 @@ export function AutomationBuilderScreen({
 
             <Panel
               title="Step 2 · Select trigger"
-              description="Comment keyword is the supported automation trigger. Story replies and direct-message triggers are not exposed by the current rules API."
+              description="Comment keyword is the supported automation trigger."
             >
               <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
                 <MessageCircle className="h-5 w-5 shrink-0 text-emerald-800" />
@@ -1288,15 +1287,22 @@ export function AutomationBuilderScreen({
                   <p className="flex items-center gap-2 text-xs font-semibold text-zinc-700">
                     <AtSign className="h-3.5 w-3.5 text-emerald-700" />
                     @{previewHandle}
-                    <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-800">
-                      {firstKeyword?.matchType === 'CONTAINS' ? 'Contains' : 'Exact'}
-                    </span>
                   </p>
-                  {firstKeyword && (
-                    <p className="mt-2 truncate text-[11px] text-zinc-500">
-                      Keyword: <span className="font-semibold text-zinc-800">{firstKeyword.keyword}</span>
-                    </p>
-                  )}
+                  {form.keywords
+                    .filter((item) => item.keyword.trim())
+                    .map((item, index) => (
+                      <p
+                        key={`keyword-preview-${index}`}
+                        className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500"
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          Keyword: <span className="font-semibold text-zinc-800">{item.keyword}</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-800">
+                          {item.matchType === 'CONTAINS' ? 'Contains' : 'Exact'}
+                        </span>
+                      </p>
+                    ))}
                   {form.publicReplies.length > 1 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {form.publicReplies.map((_, index) => (
@@ -1436,7 +1442,7 @@ export function AutomationListScreen({
       <PageHeading
         eyebrow="Engagement"
         title="Automations"
-        description="Manage keyword rules saved by the CreatorFlow backend."
+        description="Manage keyword rules saved by the Influexa."
         action={<CreateAction onClick={onCreate}>New automation</CreateAction>}
       />
       <Panel
@@ -1565,11 +1571,6 @@ export function AutomationListScreen({
           </div>
         )}
       </Panel>
-      <p className="flex items-start gap-2 text-xs leading-5 text-zinc-500">
-        <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-        This rule is saved against the backend-supported comment keyword, media,
-        reply, card, and Follow-to-Unlock fields.
-      </p>
     </div>
   )
 }

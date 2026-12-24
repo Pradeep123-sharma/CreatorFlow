@@ -1,6 +1,7 @@
 import { fetchJson, fetchJsonWithCsrf } from './http'
 
 const accountUrl = '/api/account'
+export const ACCOUNT_PROFILE_UPDATED_EVENT = 'creatorflow:account-profile-updated'
 
 export function getAccountProfile() {
   return fetchJson(`${accountUrl}/profile`, { cache: 'no-store' })

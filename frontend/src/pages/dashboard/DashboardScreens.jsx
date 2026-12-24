@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { getUserDisplayName } from '../../components/dashboard/userDisplayName'
 import {
   Activity,
   ArrowLeft,
@@ -123,7 +124,7 @@ export function OverviewScreen({
       <PageHeading
         eyebrow="Your workspace"
         title="Good to see you"
-        description={`Your Instagram studio at a glance${user?.email ? `, ${user.email}` : ''}.`}
+        description={`Your Instagram studio at a glance, ${getUserDisplayName(user, 'creator')}.`}
         action={
           <CreateAction onClick={() => onNavigate('builder')}>
             New automation

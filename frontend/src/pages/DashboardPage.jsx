@@ -68,6 +68,8 @@ import {
   SubscriptionExpiryReminder,
 } from './dashboard/BillingScreens'
 import { AccountSettingsScreen } from './dashboard/AccountSettingsScreen'
+import { ACCOUNT_PROFILE_UPDATED_EVENT } from '../services/accountSettingsService'
+import { getUserDisplayName } from '../components/dashboard/userDisplayName'
 
 const navigationItems = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -175,6 +177,16 @@ export function DashboardPage({ initialScreen = 'overview' }) {
     const timer = window.setTimeout(() => setOauthNotice(null), 10000)
     return () => window.clearTimeout(timer)
   }, [oauthNotice])
+
+  useEffect(() => {
+    const handleProfileUpdated = (event) => {
+      setUser((currentUser) => currentUser
+        ? { ...currentUser, ...event.detail }
+        : currentUser)
+    }
+    window.addEventListener(ACCOUNT_PROFILE_UPDATED_EVENT, handleProfileUpdated)
+    return () => window.removeEventListener(ACCOUNT_PROFILE_UPDATED_EVENT, handleProfileUpdated)
+  }, [])
 
   useEffect(() => {
     const handlePopState = () => {
@@ -775,7 +787,7 @@ export function DashboardPage({ initialScreen = 'overview' }) {
           ) : (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-900">
                   <Camera className="h-3.5 w-3.5" />
                   Instagram
                 </span>
@@ -784,8 +796,8 @@ export function DashboardPage({ initialScreen = 'overview' }) {
                   {accounts.length} connected
                 </span>
               </div>
-              <p className="mt-1 truncate text-[10px] text-zinc-400">
-                {user?.email || 'No workspace email'}
+              <p className="mt-1 truncate text-[12px] text-zinc-900 font-semibold">
+                {getUserDisplayName(user, 'Creator account')}
               </p>
             </>
           )}

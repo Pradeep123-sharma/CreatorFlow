@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react'
 import { BrandLogo } from '../ui/BrandLogo'
+import { getUserDisplayName } from './userDisplayName'
 
 function Navigation({ items, activeItem, onNavigate, collapsed }) {
   return (
@@ -211,14 +212,14 @@ export function DashboardShell({
             </button>
             <div className="flex items-center gap-2 rounded-full border border-zinc-200 bg-white/70 py-1.5 pl-1.5 pr-2 sm:pr-3">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold uppercase text-emerald-800">
-                {user?.email?.[0] || 'C'}
+                {getUserDisplayName(user, 'Creator account')[0] || 'C'}
               </span>
               <span className="hidden max-w-48 sm:block">
                 <span className="block text-[10px] font-medium leading-4 text-zinc-500">
                   {workspaceLabel}
                 </span>
                 <span className="block truncate text-xs font-semibold leading-4 text-zinc-700">
-                  {user?.email || 'Creator account'}
+                  {getUserDisplayName(user, 'Creator account')}
                 </span>
               </span>
               <ChevronDown className="hidden h-3.5 w-3.5 text-zinc-400 sm:block" />

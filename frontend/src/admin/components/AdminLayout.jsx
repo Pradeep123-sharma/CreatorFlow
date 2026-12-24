@@ -14,6 +14,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { DashboardShell } from '../../components/dashboard/DashboardShell'
+import { getUserDisplayName } from '../../components/dashboard/userDisplayName'
+import { ACCOUNT_PROFILE_UPDATED_EVENT } from '../../services/accountSettingsService'
 import { getCurrentUser, signOut } from '../../services/authService'
 
 const navigationItems = [
@@ -47,6 +49,16 @@ export function AdminLayout({ children }) {
       if (active) setUser(null)
     })
     return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    const handleProfileUpdated = (event) => {
+      setUser((currentUser) => currentUser
+        ? { ...currentUser, ...event.detail }
+        : currentUser)
+    }
+    window.addEventListener(ACCOUNT_PROFILE_UPDATED_EVENT, handleProfileUpdated)
+    return () => window.removeEventListener(ACCOUNT_PROFILE_UPDATED_EVENT, handleProfileUpdated)
   }, [])
 
   const navigate = (id) => {
@@ -83,7 +95,7 @@ export function AdminLayout({ children }) {
             <>
               <p className="text-[11px] font-medium text-zinc-500">Admin Workspace</p>
               <p className="mt-1 truncate text-xs font-semibold text-zinc-800">
-                {user?.email || 'Administrator'}
+                {getUserDisplayName(user, 'Administrator')}
               </p>
             </>
           )}

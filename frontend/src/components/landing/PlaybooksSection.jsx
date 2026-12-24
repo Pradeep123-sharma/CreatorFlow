@@ -5,6 +5,21 @@ import { Button } from '../ui/Button'
 import { Container } from '../ui/Container'
 import { SectionHeading } from '../ui/SectionHeading'
 
+const PLAYBOOK_CARD_STYLES = {
+  links: {
+    card: 'bg-[#E5FF8A]',
+    badge: '!bg-[#CB83E8] !border-[#CB83E8] !text-zinc-950',
+  },
+  resources: {
+    card: 'bg-[#EDD0FA]',
+    badge: '!bg-[#FF7D72] !border-[#FF7D72] !text-zinc-950',
+  },
+  keywords: {
+    card: 'bg-[#FFB4AD]',
+    badge: '!bg-[#D4FF3F] !border-[#D4FF3F] !text-zinc-950',
+  },
+}
+
 export function PlaybooksSection({ onUseTemplate }) {
   return (
     <section id="playbooks" className="clay-playbooks py-16 sm:py-24">
@@ -25,19 +40,27 @@ export function PlaybooksSection({ onUseTemplate }) {
               <ArrowRight className="w-4 h-4" />
             </Button>
           }
-          highlightClassName=''
+          highlightClassName='italic
+                    underline decoration-[#D9FF39]
+                    decoration-[3px]
+                    underline-offset-4'
         />
 
         <div id="playbook-cards" className="mt-12 grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {PLAYBOOKS.map((playbook) => {
+            const style =
+              PLAYBOOK_CARD_STYLES[playbook.id] ||
+              PLAYBOOK_CARD_STYLES.links
             return (
               <article
                 key={playbook.id}
-                className="clay-card flex flex-col justify-between rounded-[30px] border border-black/5 bg-white p-6 transition-transform hover:-translate-y-1"
+                className={`clay-card flex flex-col justify-between rounded-[30px] border border-white/40 ${style.card} p-6 transition-transform hover:-translate-y-1`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <Badge tone={playbook.tone}>{playbook.tag}</Badge>
+                    <Badge tone={playbook.tone} className={style.badge}>
+                      {playbook.tag}
+                    </Badge>
                     <span className="rounded-full bg-[#EDD0FA] px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#0F0F12]">
                       {playbook.keyword}
                     </span>

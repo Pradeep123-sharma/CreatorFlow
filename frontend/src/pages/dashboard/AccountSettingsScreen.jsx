@@ -9,6 +9,7 @@ import {
   requestEmailChange,
   revokeAccountSession,
   updateAccountProfile,
+  ACCOUNT_PROFILE_UPDATED_EVENT,
 } from '../../services/accountSettingsService'
 
 const fieldClass = 'mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15'
@@ -86,6 +87,9 @@ export function AccountSettingsScreen() {
       const updatedProfile = await updateAccountProfile(profileName.trim())
       setProfile(updatedProfile)
       setProfileName(updatedProfile.fullName || '')
+      window.dispatchEvent(new CustomEvent(ACCOUNT_PROFILE_UPDATED_EVENT, {
+        detail: updatedProfile,
+      }))
       setProfileNotice('Your profile has been updated.')
     } catch (requestError) {
       setProfileError(requestError.message)
